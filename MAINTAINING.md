@@ -129,6 +129,7 @@ These live in dashboards, so they're listed here.
   - Deploy command: `python cloudflare/deploy.py`
   - Build watch paths, exclude: `*.md`, `eval/*`, `tests/*` (documentation and tests don't need a build).
   - API token (under *Advanced settings*): the one Cloudflare creates automatically. It deploys the Worker.
+  - Python: `.python-version` says 3.14, the version the build image already has (another version is installed on every build, which takes about 4 minutes).
   - Build variables: `PC141_API_TOKEN` (encrypted). It's the API token "pc141 builds", with *Workers AI: Edit*, *Workers KV Storage: Edit*, *Workers Scripts: Edit* and *D1: Edit*, which the indexer uses for labels, embeddings and KV. Add `REFRESH_LAURIER` = `1` and retry the latest build to re-fetch every Laurier page now; then remove it.
   - Deploy Hooks: one hook for branch `vercel-deploy`. Its URL is the Worker secret below.
 - **Worker `wlu-rag-api` > Settings > Variables and Secrets:** `DEPLOY_HOOK_URL` (a secret), the deploy hook's URL, which the daily cron calls.

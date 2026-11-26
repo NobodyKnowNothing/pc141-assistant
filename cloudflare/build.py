@@ -23,15 +23,20 @@ CODE = ["rag", "api", "config.py", "models/__init__.py", "models/cloudflare.py"]
 
 
 def newer_commit():
-    """The branch's head if it's newer than the commit being built (Workers Builds only)."""
-    sha, branch = os.environ.get("WORKERS_CI_COMMIT_SHA"), os.environ.get("WORKERS_CI_BRANCH")
-    if not (sha and branch):
+    """The branch's head if it's newer than the commit checked out here (Workers Builds only).
+
+    Compares against `git rev-parse HEAD`, not WORKERS_CI_COMMIT_SHA: in a deploy-hook build
+    that variable isn't the commit being built, which made every daily build skip itself."""
+    branch = os.environ.get("WORKERS_CI_BRANCH")
+    if not (os.environ.get("WORKERS_CI") and branch):
         return None
+    git = lambda *args: subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=30).stdout.split()
     try:
-        out = subprocess.run(["git", "ls-remote", "origin", f"refs/heads/{branch}"], cwd=ROOT, capture_output=True, text=True, timeout=30).stdout.split()
+        here, remote = git("rev-parse", "HEAD"), git("ls-remote", "origin", f"refs/heads/{branch}")
     except (OSError, subprocess.SubprocessError):
         return None
-    return out[0] if out and out[0] != sha else None
+    print(f"Building {here[:1]} ({os.environ.get('WORKERS_CI_COMMIT_SHA')!r} per Workers Builds); {branch} is at {remote[:1]}")
+    return remote[0] if here and remote and remote[0] != here[0] else None
 
 
 def prepare():
