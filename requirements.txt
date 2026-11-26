@@ -1,3 +1,6 @@
 # The indexer (python -m indexer), which Cloudflare's build runs. The Worker itself needs none.
-beautifulsoup4>=4.12
-pypdf>=5
+# Exact versions: a different pypdf extracts slightly different text (spacing), which changes
+# sections, so they'd be labelled and embedded again. Upgrade on purpose, not by accident.
+beautifulsoup4==4.15.0
+soupsieve==4.1.3
+pypdf==7.2.0
