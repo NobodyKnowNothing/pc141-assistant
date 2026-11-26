@@ -128,7 +128,8 @@ These live in dashboards, so they're listed here.
   - Build command: `pip install -r requirements.txt && python cloudflare/build.py`
   - Deploy command: `python cloudflare/deploy.py`
   - Build watch paths, exclude: `*.md`, `eval/*`, `tests/*` (documentation and tests don't need a build).
-  - Build variables: `CLOUDFLARE_API_TOKEN` (a secret). It's an API token with *Workers AI: Edit*, *Workers KV Storage: Edit* and *Workers Scripts: Edit*. Add `REFRESH_LAURIER` = `1` and retry the latest build to re-fetch every Laurier page now; then remove it.
+  - API token (under *Advanced settings*): the one Cloudflare creates automatically. It deploys the Worker.
+  - Build variables: `PC141_API_TOKEN` (encrypted). It's the API token "pc141 builds", with *Workers AI: Edit*, *Workers KV Storage: Edit*, *Workers Scripts: Edit* and *D1: Edit*, which the indexer uses for labels, embeddings and KV. Add `REFRESH_LAURIER` = `1` and retry the latest build to re-fetch every Laurier page now; then remove it.
   - Deploy Hooks: one hook for branch `vercel-deploy`. Its URL is the Worker secret below.
 - **Worker `wlu-rag-api` > Settings > Variables and Secrets:** `DEPLOY_HOOK_URL` (a secret), the deploy hook's URL, which the daily cron calls.
 - **Storage:** KV namespace `pc141-state`, D1 database `pc141-app`. Their ids are in `config.py` and `cloudflare/wrangler.jsonc`, and the tables are in `storage/schema.sql`.

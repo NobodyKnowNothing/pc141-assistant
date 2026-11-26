@@ -4,8 +4,10 @@ WorkersAI turns the three model calls into Workers AI requests. It runs them thr
 function: over HTTPS here (http_models, for the indexer and app.py), or through the Worker's AI
 binding (cloudflare/worker.py), so both send exactly the same requests.
 
-Credentials: CLOUDFLARE_API_TOKEN from the environment (or a .env file), else the token
-`npx wrangler login` saved. The account is config.CLOUDFLARE_ACCOUNT_ID.
+Credentials: PC141_API_TOKEN from the environment (or a .env file), else CLOUDFLARE_API_TOKEN,
+else the token `npx wrangler login` saved. The account is config.CLOUDFLARE_ACCOUNT_ID.
+PC141_API_TOKEN comes first because Workers Builds sets CLOUDFLARE_API_TOKEN to its own deploy
+token, which can't use Workers AI or KV.
 """
 import asyncio
 import json
@@ -83,8 +85,9 @@ def load_dotenv(path=Path(__file__).resolve().parent.parent / ".env"):
 
 def api_token():
     load_dotenv()
-    if token := os.environ.get("CLOUDFLARE_API_TOKEN"):
-        return token
+    for name in ("PC141_API_TOKEN", "CLOUDFLARE_API_TOKEN"):
+        if token := os.environ.get(name):
+            return token
     for config in [
         Path(os.environ.get("APPDATA") or "~") / "xdg.config" / ".wrangler" / "config" / "default.toml",
         Path.home() / ".config" / ".wrangler" / "config" / "default.toml",
@@ -92,7 +95,7 @@ def api_token():
     ]:
         if config.exists() and (m := re.search(r'oauth_token\s*=\s*"([^"]+)"', config.read_text())):
             return m.group(1)
-    raise RuntimeError("No Cloudflare credentials: set CLOUDFLARE_API_TOKEN (or put it in .env), or run `npx wrangler login`.")
+    raise RuntimeError("No Cloudflare credentials: set PC141_API_TOKEN (or put it in .env), or run `npx wrangler login`.")
 
 
 def api_request(method, path, body=None, content_type="application/json", raw=False):
@@ -117,7 +120,7 @@ def api_request(method, path, body=None, content_type="application/json", raw=Fa
         detail = e.read().decode(errors="replace")[:500]
         if quota_error(detail):
             raise OutOfQuota(detail) from e
-        if e.code in (401, 403) and not os.environ.get("CLOUDFLARE_API_TOKEN"):
+        if e.code in (401, 403) and not (os.environ.get("PC141_API_TOKEN") or os.environ.get("CLOUDFLARE_API_TOKEN")):
             detail += " (the wrangler login token may have expired: run `npx wrangler whoami` to refresh it)"
         raise RuntimeError(f"Cloudflare API {method} {path.split('?')[0]}: HTTP {e.code}: {detail}") from e
     return data if raw else json.loads(data)["result"]

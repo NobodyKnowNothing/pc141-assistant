@@ -29,7 +29,7 @@ LOCAL_MODELS = {
 }
 
 # --- Cloudflare -----------------------------------------------------------------------------
-# Not secret. The API token is: CLOUDFLARE_API_TOKEN in the environment (or `npx wrangler login`).
+# Not secret. The API token is PC141_API_TOKEN in the environment (or `npx wrangler login`).
 CLOUDFLARE_ACCOUNT_ID = "33f8b40a94124ce827f385f493ec5276"
 KV_NAMESPACE_ID = "bcfd24983dfa49678331e43d15d57df8"  # pc141-state; also in cloudflare/wrangler.jsonc
 D1_DATABASE_ID = "e749ca9b-468c-42d9-b426-a1e8f504705c"  # pc141-app; also in cloudflare/wrangler.jsonc
