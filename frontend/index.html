@@ -26,6 +26,12 @@
   details li { margin:0 0 8px; }
   details .sec, details .meta { display:block; color:var(--muted); font-size:.85rem; }
   details a { color:var(--accent); }
+  .report { margin-top:16px; font-size:.9rem; color:var(--muted); }
+  .report button.link { padding:0; font:inherit; font-weight:400; color:var(--muted); background:none; text-decoration:underline; cursor:pointer; }
+  .report textarea { display:block; width:100%; min-height:70px; margin:8px 0; padding:8px 10px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  .report button.send { padding:6px 14px; font-size:.9rem; }
+  footer { margin-top:48px; font-size:.8rem; color:var(--muted); }
+  footer a { color:var(--muted); }
 </style>
 </head>
 <body>
@@ -35,11 +41,12 @@
     <button id="go" type="submit">Ask</button>
   </form>
   <div id="out" aria-live="polite"></div>
+  <footer>Answers come only from the PC141 documents and official Laurier pages, and can still be wrong: check the citations. <a href="status.html">Status</a></footer>
 </main>
+<script src="config.js"></script>
 <script>
-  // On localhost the page calls `npx wrangler dev` in backend/; anywhere else, the deployed Worker.
-  const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
-  const API_URL = LOCAL ? "http://127.0.0.1:8787" : "https://wlu-rag-api.nobodyknownothing.workers.dev";
+  // config.js says where the API is: the Cloudflare Worker, or "" for app.py's own /api.
+  const API = window.PC141_API ?? "";
 
   const out = document.getElementById("out"), go = document.getElementById("go"), q = document.getElementById("q");
 
@@ -72,6 +79,35 @@
     );
   }
 
+  const at = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  // "This answer is wrong": saves the question and answer (and an optional note) for the course
+  // team. Nothing else about a question is kept.
+  function reportBox(question, data) {
+    const box = el("div", { className: "report" });
+    const open = el("button", { type: "button", className: "link", textContent: "This answer is wrong" });
+    open.addEventListener("click", () => {
+      const note = el("textarea", { maxLength: 2000, placeholder: "What's wrong with it? (optional; please don't include personal information)" });
+      const send = el("button", { type: "button", className: "send", textContent: "Send report" });
+      send.addEventListener("click", async () => {
+        send.disabled = true;
+        const answer = { status: data.status, pc141: data.pc141, laurier: data.laurier, unverified: data.unverified, sources: (data.sources || []).map(({ n, id, title, section }) => ({ n, id, title, section })) };
+        try {
+          const res = await fetch(`${API}/api/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, answer, comment: note.value }) });
+          if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+          box.replaceChildren(el("span", { textContent: "Thanks: the course team will review this answer." }));
+        } catch (err) {
+          send.disabled = false;
+          box.append(el("p", { textContent: `Couldn't send the report: ${err.message}` }));
+        }
+      });
+      box.replaceChildren(el("span", { textContent: "Your question and this answer will be saved for the course team to check." }), note, send);
+      note.focus();
+    });
+    box.append(open);
+    return box;
+  }
+
   // The answer statements. A statement whose quote couldn't be found in its source is marked.
   function answer(data) {
     const claims = [...data.pc141, ...data.laurier];
@@ -85,16 +121,18 @@
     ev.preventDefault();
     go.disabled = true;
     show(["Thinking…"], true);
+    const question = q.value.trim();
     try {
-      const res = await fetch(API_URL, {
+      const res = await fetch(`${API}/api/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q.value }),
+        body: JSON.stringify({ question }),
       });
       const data = await res.json();
-      if (res.status === 429) return show(["The assistant has reached today's usage limit. Please try again in a few hours."], true);
+      if (data.error === "ip_limit") return show([`You've asked ${data.limit} questions today, the most one person can ask. You can ask more after ${at(data.resets)}.`], true);
+      if (data.error === "daily_limit") return show([`The assistant has reached today's usage limit for everyone. Please try again after ${at(data.resets)}.`], true);
       if (!res.ok) throw new Error(data.detail || data.error || res.statusText);
-      out.replaceChildren(...answer(data), citations(data) || "");
+      out.replaceChildren(...answer(data), citations(data) || "", reportBox(question, data));
     } catch (err) {
       show([`Something went wrong: ${err.message}`], true);
     } finally {

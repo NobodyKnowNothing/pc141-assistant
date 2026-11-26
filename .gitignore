@@ -1,3 +1,10 @@
+# Built and runtime state: never committed (see MAINTAINING.md)
+index/
+index.tmp/
+state/
+cloudflare/dist/
+eval/results/local/
+
 .env*
 .venv/
 .claude/
@@ -7,4 +14,3 @@ __pycache__/
 .pytest_cache/
 .wrangler/
 node_modules/
-scripts/.page_cache/

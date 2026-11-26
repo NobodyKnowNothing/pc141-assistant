@@ -1,0 +1,2 @@
+# Local models (config.MODELS = "local"): embeddings and reranking. Answers need Ollama too.
+fastembed>=0.7

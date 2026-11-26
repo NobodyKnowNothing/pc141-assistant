@@ -1,0 +1,18 @@
+// THROWAWAY: the Cloudflare Worker that serves the API: https://wlu-rag-api.nobodyknownothing.workers.dev
+// Deployed from cloudflare/dist/, which cloudflare/build.py fills; see MAINTAINING.md.
+{
+  "name": "wlu-rag-api",
+  "main": "dist/worker.py",
+  "compatibility_date": "2026-10-01",
+  // Python Worker with the runtime's built-in `workers` module: no packages to install.
+  "compatibility_flags": ["python_workers", "disable_python_external_sdk"],
+  // The index files, read from disk by rag/retrieval.py.
+  "rules": [{ "type": "Data", "globs": ["**/*.json", "**/*.bin"], "fallthrough": false }],
+  "ai": { "binding": "AI" },
+  // The same ids are in config.py.
+  "kv_namespaces": [{ "binding": "STATE", "id": "bcfd24983dfa49678331e43d15d57df8" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "pc141-app", "database_id": "e749ca9b-468c-42d9-b426-a1e8f504705c" }],
+  // Daily at 08:00 UTC (3-4 am in Waterloo): clear old counts, and rebuild if needed.
+  "triggers": { "crons": ["0 8 * * *"] },
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

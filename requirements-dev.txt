@@ -1,0 +1,5 @@
+# Running the assistant on this machine (python app.py), the tests and the evaluation.
+-r requirements.txt
+fastapi>=0.115
+uvicorn>=0.30
+pytest>=8
