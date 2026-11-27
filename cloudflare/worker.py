@@ -7,7 +7,8 @@
 cloudflare/build.py copies this file, rag/, api/, models/, config.py and index/ into
 cloudflare/dist/, which is what `wrangler deploy` uploads. Once a day (the cron in
 wrangler.jsonc) it clears old counts and, if a build is needed, calls the Workers Builds deploy
-hook (the DEPLOY_HOOK_URL secret).
+hook (the DEPLOY_HOOK_URL secret). With the REPORTS_GITHUB_TOKEN secret set, each report also
+opens a GitHub issue (api/github.py).
 """
 import json
 from pathlib import Path
@@ -18,6 +19,7 @@ from workers import Response, WorkerEntrypoint
 
 import api
 import config
+from api.github import GitHub
 from models import OutOfQuota
 from models.cloudflare import WorkersAI, quota_error
 from rag import Corpus
@@ -55,6 +57,15 @@ class KV:
         await self.kv.put(key, value)
 
 
+async def http_request(method, url, headers, body=None):
+    """api.github's `request`, through the Worker's fetch."""
+    init = {"method": method, "headers": headers}
+    if body is not None:
+        init["body"] = body
+    res = await js_fetch(url, js(init))
+    return res.status, await res.text()
+
+
 class D1:
     def __init__(self, db):
         self.db = db
@@ -67,12 +78,14 @@ class D1:
 class Default(WorkerEntrypoint):
     def context(self, request=None):
         ip = request.headers.get("CF-Connecting-IP") if request else ""
+        token = getattr(self.env, "REPORTS_GITHUB_TOKEN", None)
         return api.Context(
             corpus=CORPUS,
             models=WorkersAI(binding_runner(self.env.AI), config.CLOUDFLARE_MODELS),
             db=D1(self.env.DB),
             store=KV(self.env.STATE),
             ip=ip or "",
+            github=GitHub(str(token), http_request, config.GITHUB_REPO) if token else None,
         )
 
     async def fetch(self, request):
