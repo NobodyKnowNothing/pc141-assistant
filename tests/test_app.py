@@ -9,7 +9,7 @@ def request(host, forwarded=None):
 
 
 def context(req):
-    server = SimpleNamespace(corpus=None, models=None, db=None, own=None)
+    server = SimpleNamespace(corpus=None, models=None, db=None, own=None, github=None)
     return app.Server.context(server, req)
 
 

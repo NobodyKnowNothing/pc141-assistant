@@ -8,12 +8,16 @@ it builds the index at start if there is none, and every few minutes rebuilds it
 changed, then once a day does what the Worker's daily cron does (Laurier pages each term, labels
 left over). Questions from this machine itself aren't counted against the per-IP limit.
 
-Its database (per-IP counts, reports) is state/app.db; build results go in state/ too.
+Its database (per-IP counts, reports) is state/app.db; build results go in state/ too. With the
+REPORTS_GITHUB_TOKEN environment variable set, each report also opens a GitHub issue (api/github.py).
 Needs: pip install -r requirements-dev.txt
 """
 import asyncio
 import hashlib
 import json
+import os
+import urllib.error
+import urllib.request
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,8 +27,10 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import api
+import config
 import models
 import storage
+from api.github import GitHub
 from indexer.build import FILES, INDEX, build, record
 from rag import Corpus
 from storage.local import LocalStore, SQLiteDatabase
@@ -39,6 +45,20 @@ def client_ip(host, forwarded):
     X-Forwarded-For, the one the proxy added: entries before it come from the visitor's own
     request, so anyone could put a new address there for every question."""
     return forwarded.split(",")[-1].strip() or host
+
+
+async def http_request(method, url, headers, body=None):
+    """api.github's `request`, with urllib in a thread."""
+
+    def send():
+        req = urllib.request.Request(url, data=body.encode() if body is not None else None, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as res:
+                return res.status, res.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", errors="replace")
+
+    return await asyncio.to_thread(send)
 
 
 def fingerprint():
@@ -60,6 +80,8 @@ class Server:
         self.corpus = Corpus(INDEX) if (INDEX / "manifest.json").exists() else None
         self.lock = asyncio.Lock()
         self.files = None
+        token = os.environ.get("REPORTS_GITHUB_TOKEN")
+        self.github = GitHub(token, http_request, config.GITHUB_REPO) if token else None
 
     async def rebuild(self, reason, refresh_laurier=False):
         async with self.lock:
@@ -103,6 +125,7 @@ class Server:
             store=self.own,
             ip=client_ip(host, forwarded),
             exempt=host in LOOPBACK and not forwarded,
+            github=self.github,
         )
 
 

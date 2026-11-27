@@ -13,7 +13,7 @@ A question-answering assistant for students in **PC141 at Wilfrid Laurier Univer
 | [`config.py`](config.py) | All settings: models, limits, the Laurier pages, term dates, Cloudflare ids. |
 | [`rag/`](rag/) | Answering: retrieval, the prompt, checking the model's claims (standard library only). |
 | [`indexer/`](indexer/) | Builds `index/` from `files/` and the Laurier pages (`python -m indexer`), reusing what hasn't changed. |
-| [`api/`](api/) | The HTTP API, shared by the Worker and `app.py`. |
+| [`api/`](api/) | The HTTP API, shared by the Worker and `app.py`, and the GitHub issue for each report. |
 | [`models/`](models/), [`storage/`](storage/) | Model calls and persistent state: a Cloudflare and a local version of each. |
 | [`app.py`](app.py) | The site and API as an ordinary server (`python app.py`). |
 | [`admin.py`](admin.py) | Maintenance commands: reported answers, the last build, copying state to a local server. |
@@ -42,13 +42,13 @@ question ─► rag/retrieval.py ───────────────�
    - A claim is marked unverified if its quote isn't in the cited section, if it states a number, time or email the section doesn't contain, or if it cites both a PC141 and a Laurier source.
    - The status is `answered` if every claim passed, `partial` if any didn't, and `not_found` ("couldn't find an answer") if no claim is left.
 
-The page has a **This answer is wrong** button. Reported answers are the only questions kept (`python admin.py reports`).
+The page has a **This answer is wrong** button. Reported answers are the only questions kept: all in the database (`python admin.py reports`), and, once set up, each as a GitHub issue.
 
 ## API
 
 - `POST /api/ask` with `{"question": "What do I do if I miss my lab?"}` returns `{status, pc141: [claims], laurier: [claims], unverified, sources}`. Add `"retrieveOnly": true` for the sources only.
   - Each IP address gets 10 questions per UTC day. After that, or when the daily model allowance is used up, the response is `429` with the reset time.
-- `POST /api/report` with `{"question", "answer", "comment"}` (`answer` is the object `/api/ask` returned) saves a wrong answer. 20 per IP per day.
+- `POST /api/report` with `{"question", "answer", "comment"}` (`answer` is the object `/api/ask` returned) saves a wrong answer (20 per IP per day). It also opens a GitHub issue labelled `report`, when a token is set and the repository is private: see [MAINTAINING.md](MAINTAINING.md#read-the-answers-students-marked-wrong).
 - `GET /api/status` returns the indexed documents and Laurier pages, the last build, the number of reports and any warnings.
 
 The Worker accepts browser requests only from the site and `http://localhost:8000`.

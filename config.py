@@ -48,6 +48,13 @@ MAX_REPORT_CHARS = 20_000  # the reported answer, as JSON
 # students also use; sections past the cap are searchable at once and labelled by later builds.
 MAX_LABELS_PER_BUILD = 120
 
+# --- Reported answers on GitHub -------------------------------------------------------------
+# Each "This answer is wrong" report also opens an issue labelled "report" in this repository,
+# once the REPORTS_GITHUB_TOKEN secret is set, and only while the repository is private
+# (MAINTAINING.md). Reports past the daily cap are kept in the database only.
+GITHUB_REPO = "NobodyKnowNothing/pc141-assistant"
+REPORT_ISSUES_PER_DAY = 20  # issues opened per UTC day, from all visitors together
+
 # --- Laurier pages --------------------------------------------------------------------------
 # Pages are re-fetched once their saved copy is older than the start of the current term, and by
 # `python -m indexer --refresh-laurier`.

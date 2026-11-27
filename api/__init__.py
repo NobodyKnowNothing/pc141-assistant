@@ -2,6 +2,7 @@
 
   POST /api/ask     {"question": "...", "retrieveOnly": false} -> the checked answer and sources
   POST /api/report  {"question": "...", "answer": {...}, "comment": "..."} -> saves a wrong answer
+                    (and opens a GitHub issue for it when the host sets up api/github.py)
   GET  /api/status  what's indexed, the last build, warnings, and how many reports are waiting
 
 Each visitor may ask config.QUESTIONS_PER_IP_PER_DAY questions per UTC day (when the Workers AI
@@ -25,6 +26,7 @@ class Context:
     store: object  # storage.Store, for the last build attempt
     ip: str = ""
     exempt: bool = False  # no per-IP limit (requests from the server itself, e.g. evaluation)
+    github: object = None  # api.github.GitHub, to open an issue per report (None: reports stay in the database only)
     now: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -32,10 +34,11 @@ def next_reset(now):
     return datetime.combine(now.date() + timedelta(days=1), time(0), timezone.utc).isoformat()
 
 
-async def count(ctx, kind):
-    """This visitor's count of `kind` today, including this one. The IP is stored only as a hash."""
+async def count(ctx, kind, everyone=False):
+    """This visitor's count of `kind` today (or everyone's), including this one. The IP is stored
+    only as a hash."""
     day = ctx.now.date().isoformat()
-    who = hashlib.sha256(f"{day}|{ctx.ip}".encode()).hexdigest()[:32]
+    who = "everyone" if everyone else hashlib.sha256(f"{day}|{ctx.ip}".encode()).hexdigest()[:32]
     rows = await ctx.db.execute(
         "INSERT INTO usage (who, day, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT (who, day, kind) DO UPDATE SET n = n + 1 RETURNING n",
         (who, day, kind),
@@ -74,11 +77,24 @@ async def report(ctx, body):
         return 400, {"error": "bad_request", "detail": 'POST {"question": "...", "answer": {...}, "comment": "..."}'}
     if not ctx.exempt and await count(ctx, "report") > config.REPORTS_PER_IP_PER_DAY:
         return 429, {"error": "ip_limit", "limit": config.REPORTS_PER_IP_PER_DAY, "resets": next_reset(ctx.now)}
-    await ctx.db.execute(
-        "INSERT INTO reports (created, question, answer, comment, index_built) VALUES (?, ?, ?, ?, ?)",
-        (ctx.now.isoformat(timespec="seconds"), question, reply_json, comment.strip(), ctx.corpus.manifest.get("built")),
+    saved = {"created": ctx.now.isoformat(timespec="seconds"), "question": question, "comment": comment.strip(), "index_built": ctx.corpus.manifest.get("built")}
+    [row] = await ctx.db.execute(
+        "INSERT INTO reports (created, question, answer, comment, index_built) VALUES (?, ?, ?, ?, ?) RETURNING id",
+        (saved["created"], question, reply_json, saved["comment"], saved["index_built"]),
     )
+    if ctx.github:
+        print(f"Report {row['id']}: GitHub issue {await report_issue(ctx, {**saved, 'id': row['id'], 'answer': reply})}", flush=True)
     return 200, {"ok": True}
+
+
+async def report_issue(ctx, saved):
+    """Opens the report's GitHub issue (api/github.py). Never fails the report: it's already saved."""
+    try:
+        if await count(ctx, "issue", everyone=True) > config.REPORT_ISSUES_PER_DAY:
+            return f"not opened: today's {config.REPORT_ISSUES_PER_DAY} issues are already open (config.REPORT_ISSUES_PER_DAY)"
+        return await ctx.github.open_issue(saved)
+    except Exception as e:
+        return f"failed: {type(e).__name__}: {e}"[:500]
 
 
 def laurier_due(manifest, today):

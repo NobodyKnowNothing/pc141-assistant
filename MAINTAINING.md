@@ -34,17 +34,17 @@ The Calendar links in `config.py` are for one academic year: `y=93` is 2026/27. 
 
 ### Read the answers students marked wrong
 
-On a computer with the repo set up (see *Working on a computer* below), run:
-
-```
-python admin.py reports          # the last 30 days (--all for everything)
-python admin.py delete-report 12 # once you've dealt with one
-```
-
-Each report has the question, the answer as the student saw it with its citations, the student's note, and when the index it came from was built. The usual fixes are:
+Each report opens a GitHub issue labelled `report` (once set up: see *Report issues* under *Settings outside the repo*). On GitHub, open **Issues** and filter by the `report` label. Watching the repository (*Watch > Custom > Issues*) sends an email for each one. An issue holds the question, the student's note, the answer they saw with its citations, and when the index it came from was built. Fix the cause, then close the issue. The usual fixes are:
 - **A document is wrong or missing:** correct or upload the PDF.
 - **A Laurier page is missing:** add it to `LAURIER_PAGES` in `config.py`.
 - **A retrieval or wording problem:** add the question to `eval/web_eval.json` and look at `rag/`.
+
+At most 20 issues are opened a day (`REPORT_ISSUES_PER_DAY`). Every report is also kept in the database, including any that didn't get an issue (over the cap, GitHub unreachable, or the repository public). To read them there, on a computer with the repo set up (see *Working on a computer* below):
+
+```
+python admin.py reports          # the last 30 days (--all for everything)
+python admin.py delete-report 12 # removes one from the database
+```
 
 Only reported questions are kept. Other questions aren't logged anywhere.
 
@@ -59,13 +59,13 @@ config.py  ───┘   (python -m indexer)     └─► app.py (the same API
 
 - **`indexer/`** turns the PDFs and Laurier pages into `index/`: sections, labels, vectors and a keyword index. It reuses everything that hasn't changed, so a typical build only labels and embeds one new PDF's sections.
 - **`rag/`** answers a question from `index/`. It finds the best sections, has the model write cited claims, and checks every quote against its source. It uses only the standard library.
-- **`api/`** is the HTTP API, shared by the Worker and `app.py`: `POST /api/ask`, `POST /api/report` and `GET /api/status`.
+- **`api/`** is the HTTP API, shared by the Worker and `app.py`: `POST /api/ask`, `POST /api/report` and `GET /api/status`. `api/github.py` opens an issue for each report.
 - **`models/`** holds the three model calls (embed, rerank, generate): Workers AI now (`cloudflare.py`), local models later (`local.py`).
 - **`storage/`** is what persists between builds and requests. On Cloudflare that's Workers KV and D1; locally it's `state/`.
   - **KV `labels`:** each section's label, saved as they're made.
   - **KV `index`:** the last deployed index. It seeds the next build and is the backup.
   - **KV `build`:** the last build's result, shown on the status page.
-  - **D1 `usage`:** today's question and report counts per visitor, keyed by a hash of the IP address and the day. Old rows are deleted daily.
+  - **D1 `usage`:** today's question and report counts per visitor, keyed by a hash of the IP address and the day, and today's count of report issues. Old rows are deleted daily.
   - **D1 `reports`:** answers marked wrong.
 - **`config.py`** holds every setting: the models, limits, Laurier pages, term dates and Cloudflare ids.
 - **`cloudflare/`**, **`vercel.json`** and **`frontend/config.js`** are the throwaway hosting wrappers. The only other Cloudflare code is `models/cloudflare.py` and `storage/cloudflare.py`, which `config.MODELS` and `config.STATE` select.
@@ -87,7 +87,7 @@ config.py  ───┘   (python -m indexer)     └─► app.py (the same API
 - **Workers AI:** 10,000 neurons a day, shared by students and builds, resetting at 00:00 UTC (7 or 8 pm in Waterloo). That's roughly 250 questions a day.
   - When it runs out, the site says "try again after …".
   - A label costs about 10–15 neurons. At most `MAX_LABELS_PER_BUILD` (120) sections are labelled per build; the rest stay searchable and are labelled in later builds.
-- **Per visitor:** 10 questions per UTC day (`QUESTIONS_PER_IP_PER_DAY`) and 20 reports.
+- **Per visitor:** 10 questions per UTC day (`QUESTIONS_PER_IP_PER_DAY`) and 20 reports. Report issues: 20 a day from everyone together (`REPORT_ISSUES_PER_DAY`).
 - **Worker CPU:**
   - The free plan nominally allows 10 ms per request, with some tolerance for occasional overruns.
   - A Python Worker uses about 80 ms on a cold start and 40–100 ms on a warm one (measured Nov 2026; before the index was optimized it was about 1 s and 100 ms).
@@ -108,7 +108,7 @@ npx wrangler login                                      # Cloudflare access for 
 .venv\Scripts\python app.py                             # the whole assistant at http://localhost:8000
 ```
 
-With the default settings, `app.py` uses the real Cloudflare models (questions cost from the shared allowance) and the shared labels in KV. Its own question counts, reports and build results go in `state/`, not D1 or KV. Questions from your own machine aren't limited.
+With the default settings, `app.py` uses the real Cloudflare models (questions cost from the shared allowance) and the shared labels in KV. Its own question counts, reports and build results go in `state/`, not D1 or KV. Questions from your own machine aren't limited. It opens report issues only if the `REPORTS_GITHUB_TOKEN` environment variable is set.
 
 **Other commands** (with the venv active: `.venv\Scripts\activate`, or `source .venv/bin/activate` elsewhere):
 - `python -m indexer`: build `index/` here (new labels are saved to KV and cost from the allowance). Add `--refresh-laurier` to re-fetch every Laurier page now, or `--from-scratch` to ignore the previous index (labels are still reused).
@@ -132,13 +132,23 @@ These live in dashboards, so they're listed here.
   - Python: `.python-version` says 3.14, the build image's own version. Any other version would be installed on every build, adding about 4 minutes.
   - Build variables: `PC141_API_TOKEN` (encrypted). It's the API token "pc141 builds", with *Workers AI: Edit*, *Workers KV Storage: Edit*, *Workers Scripts: Edit* and *D1: Edit*, which the indexer uses for labels, embeddings and KV. Add `REFRESH_LAURIER` = `1` and retry the latest build to re-fetch every Laurier page now; then remove it.
   - Deploy Hooks: one hook for branch `vercel-deploy`. Its URL is the Worker secret below.
-- **Worker `wlu-rag-api` > Settings > Variables and Secrets:** `DEPLOY_HOOK_URL` (a secret), the deploy hook's URL, which the daily cron calls.
+- **Worker `wlu-rag-api` > Settings > Variables and Secrets:**
+  - `DEPLOY_HOOK_URL` (a secret): the deploy hook's URL, which the daily cron calls.
+  - `REPORTS_GITHUB_TOKEN` (a secret): the token that opens report issues. See *Report issues* below.
 - **Storage:** KV namespace `pc141-state`, D1 database `pc141-app`. Their ids are in `config.py` and `cloudflare/wrangler.jsonc`, and the tables are in `storage/schema.sql`.
 - **Ignore:** the D1 database `wlu-policies` belongs to the older design on `main` and isn't used.
 
 **Vercel** (project `pc141-assistant`): the production branch is `vercel-deploy`, and `vercel.json` publishes `frontend/` as a static site.
 
 **GitHub:** the repository's default branch is `vercel-deploy` (*Settings > General > Default branch*), so the upload page starts on the branch the site deploys from. `main` holds the older design. Its weekly "Update policy index" workflow no longer runs, because GitHub runs scheduled workflows only on the default branch.
+
+**Report issues** (set up once). A report can hold a student's own words, so issues are opened only while the repository is private. While it's public, reports stay in the database and the Worker's log says why.
+1. Make the repository private: *Settings > General > Danger Zone > Change visibility*. Then check that the next push still builds on Cloudflare and Vercel.
+2. Create a fine-grained token: *your profile > Settings > Developer settings > Personal access tokens > Fine-grained tokens*. Give it access to only this repository, with *Issues: Read and write*; *Metadata: Read* is added automatically. Issues will be opened under that token owner's name. Note its expiry date: once it expires, reports stay in the database only.
+3. Save it as the Worker secret `REPORTS_GITHUB_TOKEN` (*Worker `wlu-rag-api` > Settings > Variables and Secrets > Add > Secret*). No build is needed.
+4. Add each person who handles reports as a collaborator (*Settings > Collaborators*), and have them watch the repository's issues.
+
+To test it, send a report from the site and check that an issue appears. If none does, the Worker's logs (*Worker > Observability*) have a line `Report N: GitHub issue …` with the reason.
 
 ## Moving to a local server
 
@@ -150,7 +160,7 @@ The server needs an NVIDIA GPU with at least 24 GB of memory. `gemma4:26b` takes
 2. While Cloudflare is still running, run `npx wrangler login`, then `python admin.py copy-state`. This copies the labels, the last index, the last build result and the reports into `state/`.
 3. In `config.py`, set `MODELS = "local"` and `STATE = "local"`.
 4. Run `python -m indexer` once. It re-embeds everything with the local embedding model, and relabels every course section, because the label model's name is different under Ollama.
-5. Run `uvicorn app:app --host 127.0.0.1 --port 8000` as a service behind the university's HTTPS proxy, on the same machine. Set the proxy to add `X-Forwarded-For`. The per-visitor limit counts the address the proxy adds (the last one). Use `--host 0.0.0.0` only if the proxy is on another machine, and then let only the proxy reach port 8000: anyone else could send their own `X-Forwarded-For` header.
+5. Run `uvicorn app:app --host 127.0.0.1 --port 8000` as a service behind the university's HTTPS proxy, on the same machine. Set the proxy to add `X-Forwarded-For`. The per-visitor limit counts the address the proxy adds (the last one). Use `--host 0.0.0.0` only if the proxy is on another machine, and then let only the proxy reach port 8000: anyone else could send their own `X-Forwarded-For` header. Give the service the `REPORTS_GITHUB_TOKEN` environment variable to keep opening report issues.
 6. Keep the GitHub upload workflow by having the server run `git pull` every few minutes. `app.py` notices changed PDFs within 5 minutes and rebuilds. Alternatively, make `files/` a shared folder.
 7. Run `python eval/evaluate.py answers --results eval/results/local` (and `retrieval`, `rewordings`) and compare with `eval/results/` from the Cloudflare version. Then point the course link at the server.
 8. Delete `cloudflare/`, `vercel.json` and `frontend/config.js` (`app.py` serves its own), and the three tests in `tests/test_config.py` that read them. Disconnect Workers Builds and Vercel.
