@@ -1,2 +1,6 @@
 # Local models (config.MODELS = "local"): embeddings and reranking. Answers need Ollama too.
-fastembed>=0.7
+# fastembed-gpu runs them on the server's GPU (every question reranks all PC141 sections: ~2 s on
+# a GPU, minutes on a CPU), and falls back to the CPU without one. The [cuda,cudnn] extra brings
+# the CUDA libraries onnxruntime needs, so the server needs only the NVIDIA driver, as Ollama does.
+fastembed-gpu>=0.7
+onnxruntime-gpu[cuda,cudnn]>=1.20

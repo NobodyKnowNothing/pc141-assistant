@@ -34,6 +34,13 @@ CHECK_EVERY = 300  # seconds between checks of files/
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
+def client_ip(host, forwarded):
+    """The visitor's address, for the per-IP limit. Behind the HTTPS proxy it's the last entry of
+    X-Forwarded-For, the one the proxy added: entries before it come from the visitor's own
+    request, so anyone could put a new address there for every question."""
+    return forwarded.split(",")[-1].strip() or host
+
+
 def fingerprint():
     """Changes whenever a file in files/ is added, removed or changed."""
     h = hashlib.sha256()
@@ -94,7 +101,7 @@ class Server:
             models=self.models,
             db=self.db,
             store=self.own,
-            ip=forwarded.split(",")[0].strip() or host,
+            ip=client_ip(host, forwarded),
             exempt=host in LOOPBACK and not forwarded,
         )
 

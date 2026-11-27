@@ -144,13 +144,19 @@ These live in dashboards, so they're listed here.
 
 The website, the API, the indexer and the PDF workflow stay the same. Only the hosting changes.
 
-1. On the server, clone the repo and run `pip install -r requirements-dev.txt -r requirements-local.txt`. Install [Ollama](https://ollama.com) and `ollama pull gemma4:26b` (the name is in `config.LOCAL_MODELS`).
+The server needs an NVIDIA GPU with at least 24 GB of memory. `gemma4:26b` takes 18 GB, and the embedding model and reranker (fastembed) take about 1.5 GB more. On a CPU the reranker alone takes minutes per question. With a 16 GB GPU, part of the model runs on the CPU (slow), and Ollama must be started with `OLLAMA_GPU_OVERHEAD=2500000000` to leave room for fastembed.
+
+1. On the server, clone the repo and run `pip install -r requirements-dev.txt -r requirements-local.txt`. Install [Ollama](https://ollama.com) and `ollama pull gemma4:26b` (the name is in `config.LOCAL_MODELS`). Start Ollama with `OLLAMA_KEEP_ALIVE=-1`, so the model stays loaded: loading it takes minutes, which a student's first question would otherwise wait for.
 2. While Cloudflare is still running, run `python admin.py copy-state`. This copies the labels, the last index and the reports into `state/`.
 3. In `config.py`, set `MODELS = "local"` and `STATE = "local"`.
-4. Run `python -m indexer` once. It re-embeds everything with the local embedding model and keeps the labels (they're redone only if the label model's name changed).
-5. Run `uvicorn app:app --host 0.0.0.0 --port 8000` as a service behind the university's HTTPS proxy. Set the proxy to send `X-Forwarded-For`, so the per-visitor limit sees students' addresses.
+4. Run `python -m indexer` once. It re-embeds everything with the local embedding model, and relabels every course section, because the label model's name is different under Ollama.
+5. Run `uvicorn app:app --host 127.0.0.1 --port 8000` as a service behind the university's HTTPS proxy, on the same machine. Set the proxy to add `X-Forwarded-For`. The per-visitor limit counts the address the proxy adds (the last one). Use `--host 0.0.0.0` only if the proxy is on another machine, and then let only the proxy reach port 8000: anyone else could send their own `X-Forwarded-For` header.
 6. Keep the GitHub upload workflow by having the server run `git pull` every few minutes. `app.py` notices changed PDFs within 5 minutes and rebuilds. Alternatively, make `files/` a shared folder.
-7. Run `python eval/evaluate.py answers` and compare it with `eval/results/answers.json` from the Cloudflare version. Then point the course link at the server.
+7. Run `python eval/evaluate.py answers --results eval/results/local` (and `retrieval`, `rewordings`) and compare with `eval/results/` from the Cloudflare version. Then point the course link at the server.
 8. Delete `cloudflare/`, `vercel.json` and `frontend/config.js` (`app.py` serves its own), and disconnect Workers Builds and Vercel.
 
-`models/local.py` hasn't been run against Ollama yet. Step 7 is where you'd find out if it needs work.
+**Tested Nov 2026** on a Google Colab T4 (16 GB), following the steps above, with labels made fresh instead of copied:
+- `pytest tests` passes, and the API, the site, the per-visitor limit, reports, `admin.py` and the 5-minute `files/` watcher all behave as on Cloudflare.
+- The local embeddings are identical to Workers AI's (cosine 1.0000), and the build finds the same 64 course and 535 Laurier sections.
+- Retrieval found 26/26 course sections and 17/17 Laurier pages, and put 100/101 rewordings in the top 5 (Cloudflare: 25/26, 17/17, 100/101).
+- Answers were checked for the first 13 of the 47 questions (Q1–Q13), then the run was stopped. All 13 were answered and cited the right course section (Cloudflare: 13 answered, 12 cited it). On the T4 an answer took 35–295 s, against about 6 s on Workers AI, because the part of the model that doesn't fit on its GPU runs on 2 CPU cores. A 24 GB GPU should hold the whole model, but that wasn't available to test: run step 7 in full on the real server.

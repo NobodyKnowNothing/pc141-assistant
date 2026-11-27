@@ -12,7 +12,8 @@ per-IP limit of 10 questions a day that the Worker would apply. --url points it 
 `rewordings` runs eval/paraphrase_eval.json: where does the target section rank when a course
 question is reworded? `answers` runs eval/web_eval.json and checks what the answer cites and
 whether its quotes verify. Each mode fits in one day's free allowance. Results go to
-eval/results/<mode>.json; the summary is printed. Expected sections are named by their file in
+eval/results/<mode>.json (--results eval/results/local keeps a local server's results apart from
+the Cloudflare ones); the summary is printed. Expected sections are named by their file in
 files/ and their heading, so renaming a PDF means updating the question sets.
 """
 import argparse
@@ -130,6 +131,7 @@ def main():
     ap.add_argument("mode", choices=["retrieval", "rewordings", "answers"])
     ap.add_argument("--url", default=API)
     ap.add_argument("--ids", help="comma-separated question ids (default: all)")
+    ap.add_argument("--results", default=str(HERE / "results"), help="folder for <mode>.json (default: eval/results)")
     args = ap.parse_args()
 
     items = json.loads((HERE / "web_eval.json").read_text(encoding="utf-8"))
@@ -155,13 +157,13 @@ def main():
         print("Stopped: HTTP 429 (the Workers AI daily allowance is used up, or --url is the Worker and its per-IP limit was reached). Nothing was saved.")
         return
     result.update(summary=summary, rows=rows)
-    out = HERE / "results" / f"{args.mode}.json"
-    out.parent.mkdir(exist_ok=True)
+    out = Path(args.results).resolve() / f"{args.mode}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     print()
     for name, value in summary.items():
         print(f"{name:48} {value}")
-    print(f"\nsaved {out.relative_to(HERE.parent)}")
+    print(f"\nsaved {out}")
 
 
 if __name__ == "__main__":
