@@ -1,7 +1,6 @@
 """Every setting of the PC141 assistant, in one place.
 
 The usual edits are:
-  - each August: CALENDAR_YEAR, CALENDAR_ENDS and the Academic Calendar links (`y=` in the URL);
   - adding or dropping a Laurier page in LAURIER_PAGES;
   - moving to a local model server: MODELS = "local" and STATE = "local" (see MAINTAINING.md).
 
@@ -59,14 +58,14 @@ REPORT_ISSUES_PER_DAY = 20  # issues opened per UTC day, from all visitors toget
 # Pages are re-fetched once their saved copy is older than the start of the current term, and by
 # `python -m indexer --refresh-laurier`.
 TERM_STARTS = [(1, 1), (5, 1), (9, 1)]  # (month, day): winter, spring, fall
-# The Academic Calendar links below are for one academic year (y=93 is 2026/27). Update them,
-# and these two settings, each August; /status warns once CALENDAR_ENDS has passed.
-CALENDAR_YEAR = "2026/27"
-CALENDAR_ENDS = date(2027, 8, 31)
+# Each year's Academic Calendar has new links, so its pages are named by the titles of the links
+# that lead to them from the edition's front page, and each term the build looks them up in the
+# edition covering today (September to August): see indexer/calendar.py. In titles, {start} and
+# {end} are the edition's years (2026 and 2027 in 2026/2027).
+CALENDAR_HOME = "https://academic-calendar.wlu.ca/"
+_regs = "University Undergraduate Regulations"
 
-CALENDAR = f"Undergraduate Academic Calendar {CALENDAR_YEAR}"
 POLICIES = "Laurier University Policies"
-_cal = "https://academic-calendar.wlu.ca/"
 _students = "https://students.wlu.ca/"
 _policy = "https://www.wlu.ca/about/governance/assets/resources/"
 
@@ -75,14 +74,15 @@ _policy = "https://www.wlu.ca/about/governance/assets/resources/"
 # accommodation, conduct, safety and student records. Policies take their title from the page.
 # An id names the page in citations' links and in /status; keep it when a URL changes.
 LAURIER_PAGES = [
-    # Academic Calendar (year-specific links: see CALENDAR_YEAR)
-    {"id": "exams", "title": "Examinations", "publisher": CALENDAR, "url": _cal + "section.php?cal=1&s=1174&sp=3905&ss=4668&y=93"},
-    {"id": "grades", "title": "Grades", "publisher": CALENDAR, "url": _cal + "section.php?cal=1&s=1174&sp=3904&ss=4668&y=93"},
-    {"id": "add-drop", "title": "Adding and Dropping Courses", "publisher": CALENDAR, "url": _cal + "section.php?cal=1&s=1174&sp=3893&ss=4667&y=93"},
-    {"id": "petitions", "title": "Faculty Petitions", "publisher": CALENDAR, "url": _cal + "section.php?cal=1&s=1174&sp=3910&ss=4669&y=93"},
-    {"id": "student-regulations", "title": "Student Regulations", "publisher": CALENDAR, "url": _cal + "section.php?cal=1&s=1174&sp=3919&ss=4671&y=93"},
-    {"id": "dates-fall", "title": "Academic & Related Dates: Fall Term 2026 (12-week courses)", "publisher": CALENDAR, "url": _cal + "dates.php?cal=1&t=462&y=93"},
-    {"id": "dates-winter", "title": "Academic & Related Dates: Winter Term 2027 (12-week courses)", "publisher": CALENDAR, "url": _cal + "dates.php?cal=1&t=463&y=93"},
+    # Academic Calendar: the titles of the links to follow, instead of a url. The publisher is
+    # "Undergraduate Academic Calendar 2026/27", with the edition's years.
+    {"id": "exams", "title": "Examinations", "calendar": [_regs, "Examinations"]},
+    {"id": "grades", "title": "Grades", "calendar": [_regs, "Grades"]},
+    {"id": "add-drop", "title": "Adding and Dropping Courses", "calendar": [_regs, "Adding and Dropping Courses"]},
+    {"id": "petitions", "title": "Faculty Petitions", "calendar": [_regs, "Faculty Petitions"]},
+    {"id": "student-regulations", "title": "Student Regulations", "calendar": [_regs, "Student Regulations"]},
+    {"id": "dates-fall", "title": "Academic & Related Dates: Fall Term {start} (12-week courses)", "calendar": ["All Dates", "Fall Term {start} - 12-week courses"]},
+    {"id": "dates-winter", "title": "Academic & Related Dates: Winter Term {end} (12-week courses)", "calendar": ["All Dates", "Winter Term {end} - 12-week courses"]},
     # Student pages
     {"id": "misconduct-defined", "title": "Academic Misconduct Defined", "publisher": "Laurier Students: Academic Integrity", "url": _students + "academics/support-and-advising/academic-integrity/types-of-academic-misconduct.html"},
     {"id": "misconduct-procedures", "title": "Academic Misconduct Procedures", "publisher": "Laurier Students: Academic Integrity", "url": _students + "academics/support-and-advising/academic-integrity/academic-misconduct-procedures.html"},
@@ -119,7 +119,7 @@ def authority(url):
     """How much weight a page carries: policies and the Calendar are the rules, other pages explain them."""
     if url.startswith("https://www.wlu.ca/about/governance/"):
         return "policy"
-    if url.startswith("https://academic-calendar.wlu.ca/"):
+    if url.startswith(CALENDAR_HOME):
         return "calendar"
     return "guidance"
 

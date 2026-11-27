@@ -86,13 +86,39 @@ COURSE = {
     ],
 }
 
+CAL = "https://academic-calendar.wlu.ca/"
+REGS = "University Undergraduate Regulations"
+
+
+def edition_html(y, s, exams, fall, winter, start):
+    """An edition's front page, its Regulations and its dates list. Every id differs by edition."""
+    return {
+        f"{CAL}index_old.php?cal=1&y={y}": f'<a href="section.php?cal=1&s={s}&y={y}">{REGS}</a> <a href="section.php?cal=3&s=1188&y=94">{REGS}</a> <a href="dates.php?cal=1&y={y}">All Dates</a>',
+        f"{CAL}section.php?cal=1&s={s}&y={y}": f'<ul><li><a href="section.php?cal=1&s={s}&y={y}">{REGS}</a><ul><li><a href="section.php?cal=1&s={s}&sp={exams}&ss=1&y={y}">Examinations</a></li></ul></li></ul>',
+        f"{CAL}dates.php?cal=1&y={y}": f'<a href="dates.php?cal=1&t={fall}&y={y}">Fall Term {start} - 12-week courses</a> <a href="dates.php?cal=1&t={winter}&y={y}">Winter Term {start + 1} - 12-week courses</a> <a href="dates.php?cal=1&t=1&y={y}">Fall Term {start} - 6-week courses</a>',
+    }
+
+
+# The Calendar's home page, with next year's edition already published (in the spring).
+CALENDAR_HTML = {
+    CAL: "<h2>2027/2028 Calendars</h2><a href='/index_old.php?cal=1&y=95'>2027/2028 Undergraduate Calendar</a>"
+    "<h2>2026/2027 Calendars</h2><a href='/index_old.php?cal=1&y=93'>2026/2027 Undergraduate Calendar</a> <a href='/index_old.php?cal=3&y=94'>2026/2027 Graduate Calendar</a>"
+    "<h2>2025/2026 Calendars</h2><a href='/index_old.php?cal=1&y=92'>2025/2026 Undergraduate Calendar</a>",
+    **edition_html(92, 1156, 3827, 455, 456, 2025),
+    **edition_html(93, 1174, 3905, 462, 463, 2026),
+    **edition_html(95, 1190, 3990, 470, 471, 2027),
+}
+EXAMS_URL = f"{CAL}section.php?cal=1&s=1174&sp=3905&ss=1&y=93"  # in 2026/2027
+LOOKUP = [CAL, f"{CAL}index_old.php?cal=1&y=93", f"{CAL}section.php?cal=1&s=1174&y=93"]  # what a lookup fetches
+
 PAGES = [
-    {"id": "exams", "title": "Examinations", "publisher": "Calendar", "url": "https://academic-calendar.wlu.ca/exams"},
+    {"id": "exams", "title": "Examinations", "calendar": [REGS, "Examinations"]},
     {"id": "policy-1", "title": "Policy 1", "publisher": "Policies", "url": "https://www.wlu.ca/about/governance/assets/resources/1.html"},
 ]
 
 PAGE_HTML = {
-    "https://academic-calendar.wlu.ca/exams": "<html><body><main><h2>Deferred exams</h2><p>A student who misses a final exam for illness may apply for a deferred exam within five days.</p></main></body></html>",
+    **CALENDAR_HTML,
+    EXAMS_URL: "<html><body><main><h2>Deferred exams</h2><p>A student who misses a final exam for illness may apply for a deferred exam within five days.</p></main></body></html>",
     "https://www.wlu.ca/about/governance/assets/resources/1.html": "<html><body><main><h2>Penalties</h2><p>A first offence of academic misconduct normally results in a grade of zero on the work.</p></main></body></html>",
 }
 

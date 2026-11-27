@@ -19,6 +19,7 @@ from pathlib import Path
 
 import config
 
+from .calendar import calendar_pages
 from .labels import add_labels, search_text
 from .output import FORMAT, from_bundle, read_index, write_index
 from .pdf_sections import pdf_sections
@@ -108,7 +109,8 @@ def parse_page(page, html):
 def laurier_chunks(pages, previous, today, refresh, fetch, warnings):
     """(page records, chunks). A page is fetched when asked to, when it's new or its URL changed,
     or when its saved copy predates the current term; otherwise its previous sections are kept.
-    A failed or much shorter fetch keeps the previous copy, with a warning."""
+    A failed or much shorter fetch, or a Calendar page that couldn't be looked up ("error"),
+    keeps the previous copy, with a warning."""
     prev_pages = {p["id"]: p for p in previous["pages"]}
     prev_chunks = {}
     for c in previous["chunks"]:
@@ -118,6 +120,19 @@ def laurier_chunks(pages, previous, today, refresh, fetch, warnings):
     for page in pages:
         old = prev_pages.get(page["id"])
         kept = prev_chunks.get(page["id"], [])
+
+        def keep_previous(reason):
+            if kept:
+                warnings.append(f"Laurier page {page['id']} couldn't be refreshed ({reason}); the copy from {old['fetched']} is still used.")
+                records.append(old)
+                chunks.extend(kept)
+            else:
+                where = f": {page['url']}" if page.get("url") else ""
+                warnings.append(f"Laurier page {page['id']} couldn't be fetched ({reason}), so it isn't in the index{where}")
+
+        if "error" in page:
+            keep_previous(page["error"])
+            continue
         due = refresh or not old or not kept or old["url"] != page["url"] or date.fromisoformat(old["fetched"]) < term
         if not due:
             records.append(old)
@@ -130,12 +145,7 @@ def laurier_chunks(pages, previous, today, refresh, fetch, warnings):
             if kept and old["url"] == page["url"] and sum(len(c["text"]) for c in new) < SHRINK * sum(len(c["text"]) for c in kept):
                 raise RuntimeError("the page came back with less than half its previous text")
         except Exception as e:
-            if kept:
-                warnings.append(f"Laurier page {page['id']} couldn't be refreshed ({e}); the copy from {old['fetched']} is still used.")
-                records.append(old)
-                chunks += kept
-            else:
-                warnings.append(f"Laurier page {page['id']} couldn't be fetched ({e}), so it isn't in the index: {page['url']}")
+            keep_previous(e)
             continue
         records.append({"id": page["id"], "url": page["url"], "title": title, "fetched": today.isoformat(), "sections": len(new)})
         chunks += new
@@ -165,10 +175,10 @@ async def build(models, store, out_dir=INDEX, files_dir=FILES, refresh_laurier=F
 
     previous = None if from_scratch else await previous_index(out_dir, store)
     vectors_by_text = {}
-    prev = {"pages": [], "chunks": []}
+    prev = {"pages": [], "chunks": [], "calendar": None}
     if previous:
         manifest, sections, phrases, vectors = previous
-        prev = {"pages": manifest.get("laurier", []), "chunks": [s for s in sections if s["kind"] == "laurier"]}
+        prev = {"pages": manifest.get("laurier", []), "chunks": [s for s in sections if s["kind"] == "laurier"], "calendar": manifest.get("calendar")}
         if manifest["models"]["embed"] == models.name["embed"]:
             texts = [s["search_text"] for s in sections] + [p for _, p in phrases]
             vectors_by_text = {sha(t): v for t, v in zip(texts, vectors)}
@@ -186,6 +196,9 @@ async def build(models, store, out_dir=INDEX, files_dir=FILES, refresh_laurier=F
         d["unlabelled"] = sum(1 for c in course if c["file"] == d["file"] and not c.get("label"))
 
     print("Laurier pages", flush=True)
+    calendar, pages = calendar_pages(pages, prev["calendar"], today, refresh_laurier, fetch, warnings)
+    if calendar:
+        print(f"  Academic Calendar {calendar['year']}: {calendar['url']}", flush=True)
     laurier_pages, laurier = laurier_chunks(pages, prev, today, refresh_laurier, fetch, warnings)
 
     sections = course + laurier
@@ -205,7 +218,7 @@ async def build(models, store, out_dir=INDEX, files_dir=FILES, refresh_laurier=F
         "dim": len(vectors[0]),
         "documents": documents,
         "laurier": laurier_pages,
-        "calendar": {"year": config.CALENDAR_YEAR, "ends": config.CALENDAR_ENDS.isoformat()},
+        "calendar": calendar,
         "sections": {"pc141": len(course), "laurier": len(laurier), "unlabelled": sum(d["unlabelled"] for d in documents)},
         "warnings": warnings,
     }

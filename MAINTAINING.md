@@ -24,19 +24,23 @@ The change is live within about five minutes. Check that the status page lists t
 - **Several files at once:** upload them in one commit. Separate commits also work, but each one starts its own build.
 - **If it didn't work:** the status page shows a warning with the reason, and GitHub shows a red ✗ next to the commit (click it for the build log). Students keep getting the previous version until a build succeeds. Fix the cause (usually the file) and upload again. A build that failed because the daily model allowance ran out is retried automatically the next morning.
 
-### Each August: the new Academic Calendar
+### The new Academic Calendar each September (automatic)
 
-The Calendar links in `config.py` are for one academic year: `y=93` is 2026/27. The status page warns once that year has ended. On GitHub, edit `config.py` (pencil icon) as follows:
+Each edition of the Calendar gives every page new links, so `config.py` doesn't hold Calendar links. It names each Calendar page by the titles of the links that lead to it from the edition's front page, for example `["University Undergraduate Regulations", "Examinations"]`. In a title, `{start}` and `{end}` are the edition's years, so `"Fall Term {start} - 12-week courses"` is "Fall Term 2026 - 12-week courses" in 2026/2027.
 
-1. On <https://academic-calendar.wlu.ca>, open the new year's version of each Calendar page listed in `LAURIER_PAGES`, and copy its address into the `url` (the `y=` number changes). Keep each `id`. The term-dates pages also change their `t=` number, so update their titles too, for example "Fall Term 2027".
-2. Set `CALENDAR_YEAR` and `CALENDAR_ENDS`.
-3. Commit. A URL change makes the next build fetch those pages again.
+Once a term, the build looks the links up (`indexer/calendar.py`):
+1. It reads the list of editions on <https://academic-calendar.wlu.ca> and uses the latest that has started. Editions run September 1 to August 31, so a new one published in the spring isn't used before September.
+2. It follows the titles from that edition's front page. A link must stay in the same edition: Laurier's site sends an id from another edition to a different Calendar instead of failing.
+
+The edition's years come from there too, as the pages' publisher ("Undergraduate Academic Calendar 2026/27") and in `/status`. Nothing needs editing each year, but the status page says when to look:
+- **"The 2026/27 Academic Calendar ended on 2027-08-31, and its next edition wasn't found"**: the new edition isn't on the home page yet. The previous one is still used, and the daily build looks again each day. If the new edition is out but still not found, Laurier has changed the home page's link text ("2027/2028 Undergraduate Calendar"); fix `EDITION` in `indexer/calendar.py`.
+- **"Laurier page exams couldn't be refreshed (no links titled "Examinations" …)"**: Laurier renamed a link, and the previous copy is still used. Open the edition on the Calendar site, find the page, and copy the new link titles into its `calendar` list in `config.py`. Keep its `id`.
 
 ### Read the answers students marked wrong
 
 Each report opens a GitHub issue labelled `report` (once set up: see *Report issues* under *Settings outside the repo*). On GitHub, open **Issues** and filter by the `report` label. Watching the repository (*Watch > Custom > Issues*) sends an email for each one. An issue holds the question, the student's note, the answer they saw with its citations, and when the index it came from was built. Fix the cause, then close the issue. The usual fixes are:
 - **A document is wrong or missing:** correct or upload the PDF.
-- **A Laurier page is missing:** add it to `LAURIER_PAGES` in `config.py`.
+- **A Laurier page is missing:** add it to `LAURIER_PAGES` in `config.py`. A Calendar page takes a `calendar` list of link titles instead of a `url` (see above).
 - **A retrieval or wording problem:** add the question to `eval/web_eval.json` and look at `rag/`.
 
 At most 20 issues are opened a day (`REPORT_ISSUES_PER_DAY`). Every report is also kept in the database, including any that didn't get an issue (over the cap, GitHub unreachable, or the repository public). To read them there, on a computer with the repo set up (see *Working on a computer* below):
@@ -80,7 +84,7 @@ config.py  ───┘   (python -m indexer)     └─► app.py (the same API
     3. It deploys the Worker, then saves the index and the result to KV. A failed deploy is also recorded for the status page.
 - **Daily at 08:00 UTC (3–4 am in Waterloo),** the Worker's cron does two things:
   - It deletes yesterday's per-visitor counts.
-  - It starts a build through the deploy hook, but only if one is needed: the last build failed, a Laurier page is missing or predates the current term (terms start Jan 1, May 1 and Sep 1), or sections are still waiting for labels.
+  - It starts a build through the deploy hook, but only if one is needed: the last build failed, a Laurier page is missing or predates the current term (terms start Jan 1, May 1 and Sep 1), the Academic Calendar has ended (to look for the next edition), or sections are still waiting for labels.
 
 ### Limits (free plans)
 

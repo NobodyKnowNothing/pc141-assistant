@@ -3,7 +3,7 @@
 A question-answering assistant for students in **PC141 at Wilfrid Laurier University**. It answers the questions students email about: "When is my lab?", "What do I do if I miss it?", "Where do I submit my post-lab?", "What is the penalty for a first plagiarism offence?". Every statement in an answer cites the section it came from, and its quote is checked against that section.
 
 - **Site:** <https://pc141-assistant.vercel.app>. The [status page](https://pc141-assistant.vercel.app/status.html) shows what it answers from and whether the last update worked.
-- **Maintaining it:** [MAINTAINING.md](MAINTAINING.md) covers adding PDFs, the yearly Calendar update, reading reported answers, the settings and limits, and moving to a local server.
+- **Maintaining it:** [MAINTAINING.md](MAINTAINING.md) covers adding PDFs, how the Calendar moves to each new edition, reading reported answers, the settings and limits, and moving to a local server.
 
 ## Layout
 
