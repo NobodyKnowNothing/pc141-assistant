@@ -3,7 +3,7 @@
 Everything needed to keep the assistant running. If something here is wrong or missing, fix this page.
 
 - **Site:** <https://pc141-assistant.vercel.app>
-- **Status:** <https://pc141-assistant.vercel.app/status.html>. Check this first, whenever anything seems off.
+- **Status page:** <https://pc141-assistant.vercel.app/status.html>. Check this first whenever anything seems off.
 - **API:** <https://wlu-rag-api.nobodyknownothing.workers.dev> (a Cloudflare Worker)
 - **Code:** <https://github.com/NobodyKnowNothing/pc141-assistant>, branch `vercel-deploy` (the site and the API both deploy from it)
 
@@ -17,18 +17,18 @@ On GitHub, open `files/` (the repo opens on `vercel-deploy`, the branch the site
 - **To replace one:** upload the new version with exactly the same file name.
 - **To remove one:** open the PDF, then use *⋯ > Delete file* and *Commit changes*.
 
-The change is live within about five minutes. Check that `/status` lists the document with a new build time.
+The change is live within about five minutes. Check that the status page lists the document with a new build time.
 
 - **File names are citation names.** Students see the name without `.pdf`, so call a file what students should see: `PC141 Lab Syllabus (Winter 2027).pdf`. Don't use `< > : " / \ | ? *`, because Windows can't use those characters.
-- **Use real text, not scans.** A scanned PDF has no text to search. It's skipped and `/status` says so. Export the document from Word, Google Docs or MyLS instead.
+- **Use real text, not scans.** A scanned PDF has no text to search. It's skipped and the status page says so. Export the document from Word, Google Docs or MyLS instead.
 - **Several files at once:** upload them in one commit. Separate commits also work, but each one starts its own build.
-- **If it didn't work:** `/status` shows a red line with the reason, and GitHub shows a red ✗ next to the commit (click it for the build log). Students keep getting the previous version until a build succeeds. Fix the cause (usually the file) and upload again. A build that failed because the daily model allowance ran out is retried automatically the next morning.
+- **If it didn't work:** the status page shows a warning with the reason, and GitHub shows a red ✗ next to the commit (click it for the build log). Students keep getting the previous version until a build succeeds. Fix the cause (usually the file) and upload again. A build that failed because the daily model allowance ran out is retried automatically the next morning.
 
 ### Each August: the new Academic Calendar
 
-The Calendar links in `config.py` are for one academic year: `y=93` is 2026/27. `/status` warns once that year has ended. On GitHub, edit `config.py` (pencil icon) as follows:
+The Calendar links in `config.py` are for one academic year: `y=93` is 2026/27. The status page warns once that year has ended. On GitHub, edit `config.py` (pencil icon) as follows:
 
-1. On <https://academic-calendar.wlu.ca>, open the new year's version of each Calendar page listed in `LAURIER_PAGES`, and copy its address into the `url` (the `y=` number changes). The term-dates pages also change their `t=` number, so update their titles too, for example "Fall Term 2027".
+1. On <https://academic-calendar.wlu.ca>, open the new year's version of each Calendar page listed in `LAURIER_PAGES`, and copy its address into the `url` (the `y=` number changes). Keep each `id`. The term-dates pages also change their `t=` number, so update their titles too, for example "Fall Term 2027".
 2. Set `CALENDAR_YEAR` and `CALENDAR_ENDS`.
 3. Commit. A URL change makes the next build fetch those pages again.
 
@@ -64,11 +64,11 @@ config.py  ───┘   (python -m indexer)     └─► app.py (the same API
 - **`storage/`** is what persists between builds and requests. On Cloudflare that's Workers KV and D1; locally it's `state/`.
   - **KV `labels`:** each section's label, saved as they're made.
   - **KV `index`:** the last deployed index. It seeds the next build and is the backup.
-  - **KV `build`:** the last build's result, shown on `/status`.
-  - **D1 `usage`:** today's question counts per visitor, stored as a hash of the IP address. Old rows are deleted daily.
+  - **KV `build`:** the last build's result, shown on the status page.
+  - **D1 `usage`:** today's question and report counts per visitor, keyed by a hash of the IP address and the day. Old rows are deleted daily.
   - **D1 `reports`:** answers marked wrong.
 - **`config.py`** holds every setting: the models, limits, Laurier pages, term dates and Cloudflare ids.
-- **`cloudflare/`** and **`vercel.json`** are the throwaway hosting wrappers. Nothing else knows about Cloudflare or Vercel, apart from `models/cloudflare.py` and `storage/cloudflare.py`, which `config.py` chooses.
+- **`cloudflare/`**, **`vercel.json`** and **`frontend/config.js`** are the throwaway hosting wrappers. The only other Cloudflare code is `models/cloudflare.py` and `storage/cloudflare.py`, which `config.MODELS` and `config.STATE` select.
 
 ### The automatic parts
 
@@ -76,11 +76,11 @@ config.py  ───┘   (python -m indexer)     └─► app.py (the same API
   - Vercel republishes `frontend/`.
   - Workers Builds runs `cloudflare/build.py`, then `cloudflare/deploy.py`:
     1. If a newer commit is already waiting, it skips, because that commit's own build includes this one.
-    2. It builds and checks `index/`. Any error stops here, the live version stays, and the error goes to `/status`.
-    3. It deploys the Worker, then saves the index and the result to KV.
+    2. It builds and checks `index/`. Any error stops here, the live version stays, and the error goes to the status page.
+    3. It deploys the Worker, then saves the index and the result to KV. A failed deploy is also recorded for the status page.
 - **Daily at 08:00 UTC (3–4 am in Waterloo),** the Worker's cron does two things:
-  - It deletes yesterday's question counts.
-  - It starts a build through the deploy hook, but only if one is needed: the last build failed, the Laurier pages predate the current term (terms start Jan 1, May 1 and Sep 1), or sections are still waiting for labels.
+  - It deletes yesterday's per-visitor counts.
+  - It starts a build through the deploy hook, but only if one is needed: the last build failed, a Laurier page is missing or predates the current term (terms start Jan 1, May 1 and Sep 1), or sections are still waiting for labels.
 
 ### Limits (free plans)
 
@@ -108,12 +108,12 @@ npx wrangler login                                      # Cloudflare access for 
 .venv\Scripts\python app.py                             # the whole assistant at http://localhost:8000
 ```
 
-`app.py` uses the real Cloudflare models, so questions cost from the shared allowance. Its own question counts and reports go in `state/app.db`, not D1. Questions from your own machine aren't limited.
+With the default settings, `app.py` uses the real Cloudflare models (questions cost from the shared allowance) and the shared labels in KV. Its own question counts, reports and build results go in `state/`, not D1 or KV. Questions from your own machine aren't limited.
 
-**Other commands:**
-- `python -m indexer`: build `index/` here. Add `--refresh-laurier` to re-fetch every Laurier page now, or `--from-scratch` to ignore the previous index (labels are still reused).
+**Other commands** (with the venv active: `.venv\Scripts\activate`, or `source .venv/bin/activate` elsewhere):
+- `python -m indexer`: build `index/` here (new labels are saved to KV and cost from the allowance). Add `--refresh-laurier` to re-fetch every Laurier page now, or `--from-scratch` to ignore the previous index (labels are still reused).
 - `python eval/evaluate.py retrieval|rewordings|answers`: measure quality against `app.py` (start `app.py` first). Each mode fits in a day's allowance, but all three together don't.
-- `python cloudflare/build.py && python cloudflare/deploy.py`: deploy from your machine, exactly as Workers Builds does. Use it if Builds is unavailable.
+- `python cloudflare/build.py`, then `python cloudflare/deploy.py`: deploy from your machine, exactly as Workers Builds does. Use it if Builds is unavailable.
 - `python admin.py build-status`: show the last build's result.
 
 Tests use a small fixture corpus (`tests/conftest.py`), so changing the PDFs never breaks them.
@@ -129,7 +129,7 @@ These live in dashboards, so they're listed here.
   - Deploy command: `python cloudflare/deploy.py`
   - Build watch paths, exclude: `*.md`, `eval/*`, `tests/*` (documentation and tests don't need a build).
   - API token (under *Advanced settings*): the one Cloudflare creates automatically. It deploys the Worker.
-  - Python: `.python-version` says 3.14, the version the build image already has (another version is installed on every build, which takes about 4 minutes).
+  - Python: `.python-version` says 3.14, the build image's own version. Any other version would be installed on every build, adding about 4 minutes.
   - Build variables: `PC141_API_TOKEN` (encrypted). It's the API token "pc141 builds", with *Workers AI: Edit*, *Workers KV Storage: Edit*, *Workers Scripts: Edit* and *D1: Edit*, which the indexer uses for labels, embeddings and KV. Add `REFRESH_LAURIER` = `1` and retry the latest build to re-fetch every Laurier page now; then remove it.
   - Deploy Hooks: one hook for branch `vercel-deploy`. Its URL is the Worker secret below.
 - **Worker `wlu-rag-api` > Settings > Variables and Secrets:** `DEPLOY_HOOK_URL` (a secret), the deploy hook's URL, which the daily cron calls.
@@ -147,13 +147,13 @@ The website, the API, the indexer and the PDF workflow stay the same. Only the h
 The server needs an NVIDIA GPU with at least 24 GB of memory. `gemma4:26b` takes 18 GB, and the embedding model and reranker (fastembed) take about 1.5 GB more. On a CPU the reranker alone takes minutes per question. With a 16 GB GPU, part of the model runs on the CPU (slow), and Ollama must be started with `OLLAMA_GPU_OVERHEAD=2500000000` to leave room for fastembed.
 
 1. On the server, clone the repo and run `pip install -r requirements-dev.txt -r requirements-local.txt`. Install [Ollama](https://ollama.com) and `ollama pull gemma4:26b` (the name is in `config.LOCAL_MODELS`). Start Ollama with `OLLAMA_KEEP_ALIVE=-1`, so the model stays loaded: loading it takes minutes, which a student's first question would otherwise wait for.
-2. While Cloudflare is still running, run `python admin.py copy-state`. This copies the labels, the last index and the reports into `state/`.
+2. While Cloudflare is still running, run `npx wrangler login`, then `python admin.py copy-state`. This copies the labels, the last index, the last build result and the reports into `state/`.
 3. In `config.py`, set `MODELS = "local"` and `STATE = "local"`.
 4. Run `python -m indexer` once. It re-embeds everything with the local embedding model, and relabels every course section, because the label model's name is different under Ollama.
 5. Run `uvicorn app:app --host 127.0.0.1 --port 8000` as a service behind the university's HTTPS proxy, on the same machine. Set the proxy to add `X-Forwarded-For`. The per-visitor limit counts the address the proxy adds (the last one). Use `--host 0.0.0.0` only if the proxy is on another machine, and then let only the proxy reach port 8000: anyone else could send their own `X-Forwarded-For` header.
 6. Keep the GitHub upload workflow by having the server run `git pull` every few minutes. `app.py` notices changed PDFs within 5 minutes and rebuilds. Alternatively, make `files/` a shared folder.
 7. Run `python eval/evaluate.py answers --results eval/results/local` (and `retrieval`, `rewordings`) and compare with `eval/results/` from the Cloudflare version. Then point the course link at the server.
-8. Delete `cloudflare/`, `vercel.json` and `frontend/config.js` (`app.py` serves its own), and disconnect Workers Builds and Vercel.
+8. Delete `cloudflare/`, `vercel.json` and `frontend/config.js` (`app.py` serves its own), and the three tests in `tests/test_config.py` that read them. Disconnect Workers Builds and Vercel.
 
 **Tested Nov 2026** on a Google Colab T4 (16 GB), following the steps above, with labels made fresh instead of copied:
 - `pytest tests` passes, and the API, the site, the per-visitor limit, reports, `admin.py` and the 5-minute `files/` watcher all behave as on Cloudflare.

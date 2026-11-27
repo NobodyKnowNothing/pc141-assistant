@@ -1,7 +1,7 @@
 """The assistant as an ordinary web server: the website and the same API as the Cloudflare Worker.
 
-    python app.py                       # http://localhost:8000
-    uvicorn app:app --host 0.0.0.0      # as a service on the local server
+    python app.py                                      # http://localhost:8000
+    uvicorn app:app --host 127.0.0.1 --port 8000       # as a service, behind the HTTPS proxy (MAINTAINING.md)
 
 It uses config.MODELS (Cloudflare's models for now, local models later) and keeps index/ current:
 it builds the index at start if there is none, and every few minutes rebuilds it if a PDF in files/
