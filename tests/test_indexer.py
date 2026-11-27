@@ -9,7 +9,7 @@ from indexer.build import build
 from indexer.output import FORMAT, check_index, from_bundle, to_bundle, write_index
 from rag import Corpus
 
-from .conftest import PAGES, Fetcher, FakeModels, MemoryStore, run
+from .conftest import EXAMS_URL, LOOKUP, PAGES, Fetcher, FakeModels, MemoryStore, run
 
 TODAY = date(2026, 11, 20)
 
@@ -127,14 +127,14 @@ def test_laurier_pages_are_refetched_once_a_new_term_starts(tmp_path, course_fil
     rebuild(tmp_path, files, FakeModels(), store, today=date(2026, 12, 31), fetch=fetch)
     assert fetch.fetched == []
     m = rebuild(tmp_path, files, FakeModels(), store, today=date(2027, 1, 2), fetch=fetch)
-    assert len(fetch.fetched) == 2 and all(p["fetched"] == "2027-01-02" for p in m["laurier"])
+    assert fetch.fetched == LOOKUP + [EXAMS_URL, PAGES[1]["url"]] and all(p["fetched"] == "2027-01-02" for p in m["laurier"])
 
 
 def test_a_failed_or_shrunken_refetch_keeps_the_previous_copy(tmp_path, course_files, built):
     files, _ = course_files
     _, _, store = built
     fetch = Fetcher()
-    del fetch.html[PAGES[0]["url"]]
+    del fetch.html[EXAMS_URL]
     fetch.html[PAGES[1]["url"]] = "<html><body><main><h2>Penalties</h2><p>Zero.</p></main></body></html>"
     m = rebuild(tmp_path, files, FakeModels(), store, refresh_laurier=True, fetch=fetch)
     assert [p["fetched"] for p in m["laurier"]] == ["2026-11-20", "2026-11-20"]
@@ -145,10 +145,10 @@ def test_a_failed_or_shrunken_refetch_keeps_the_previous_copy(tmp_path, course_f
 def test_a_page_whose_url_changed_is_fetched_again(tmp_path, course_files, built):
     files, _ = course_files
     _, _, store = built
-    moved = [dict(PAGES[0], url="https://academic-calendar.wlu.ca/exams-2027"), PAGES[1]]
-    fetch = Fetcher({**Fetcher().html, "https://academic-calendar.wlu.ca/exams-2027": Fetcher().html[PAGES[0]["url"]]})
+    moved = [PAGES[0], dict(PAGES[1], url="https://www.wlu.ca/policy-1-moved.html")]
+    fetch = Fetcher({**Fetcher().html, "https://www.wlu.ca/policy-1-moved.html": Fetcher().html[PAGES[1]["url"]]})
     rebuild(tmp_path, files, FakeModels(), store, pages=moved, fetch=fetch)
-    assert fetch.fetched == ["https://academic-calendar.wlu.ca/exams-2027"]
+    assert fetch.fetched == ["https://www.wlu.ca/policy-1-moved.html"]
 
 
 def test_a_changed_embedding_model_reembeds_everything(tmp_path, course_files, built):

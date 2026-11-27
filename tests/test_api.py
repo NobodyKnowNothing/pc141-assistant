@@ -90,7 +90,7 @@ def test_status_shows_the_documents_and_a_failed_later_build(built):
 
 
 def test_status_warns_when_the_calendar_year_is_over_and_pages_are_due(built):
-    later = datetime(config.CALENDAR_ENDS.year + 1, 1, 5, tzinfo=timezone.utc)
+    later = datetime(2028, 1, 5, tzinfo=timezone.utc)  # the fixture's 2026/27 Calendar ended 2027-08-31
     warnings = " ".join(call(ctx(built, now=later), "GET", "/api/status")[1]["warnings"])
     assert "Academic Calendar ended" in warnings and "Laurier pages are from before this term" in warnings
 
@@ -109,6 +109,9 @@ def test_the_daily_job_clears_old_counts_and_builds_only_when_needed(built):
     # A new term: the pages are due.
     winter = datetime(2027, 1, 2, 8, tzinfo=timezone.utc)
     assert run(api.daily(ctx(built, db=db, now=winter), start_build)) == ["Laurier pages are due for this term"] and builds == [1]
+    # The Calendar has ended and the next edition wasn't found: look again every day.
+    september = datetime(2027, 9, 2, 8, tzinfo=timezone.utc)
+    assert "the Academic Calendar has ended" in run(api.daily(ctx(built, db=db, now=september), start_build))
     # A failed build after the live one is retried.
     store = MemoryStore()
     store.data["build"] = json.dumps({"ok": False, "time": "2099-01-01T00:00:00+00:00", "error": "x"})

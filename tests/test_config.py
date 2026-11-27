@@ -33,9 +33,15 @@ def test_the_worker_bundle_lists_files_that_exist():
     assert all((ROOT / item).exists() for item in build.CODE)
 
 
-def test_laurier_pages_have_unique_ids_and_https_links():
+def test_laurier_pages_have_unique_ids_and_https_links_or_calendar_titles():
     ids = [p["id"] for p in config.LAURIER_PAGES]
-    assert len(ids) == len(set(ids)) and all(p["url"].startswith("https://") for p in config.LAURIER_PAGES)
+    assert len(ids) == len(set(ids))
+    for p in config.LAURIER_PAGES:
+        if "calendar" in p:  # looked up in the edition covering today, which sets the url and publisher
+            assert "url" not in p and "publisher" not in p and p["title"] and all(isinstance(t, str) and t for t in p["calendar"]), p["id"]
+            p["title"].format(start=2026, end=2027), [t.format(start=2026, end=2027) for t in p["calendar"]]
+        else:
+            assert p["url"].startswith("https://") and p["publisher"], p["id"]
 
 
 def test_term_starts():

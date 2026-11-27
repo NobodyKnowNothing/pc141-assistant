@@ -104,6 +104,13 @@ def laurier_due(manifest, today):
     return [p["id"] for p in config.LAURIER_PAGES if p["id"] not in have or date.fromisoformat(have[p["id"]]["fetched"]) < term]
 
 
+def calendar_ended(manifest, today):
+    """The Academic Calendar edition in the index, if it has ended by today (the next one isn't
+    published yet, or the last build couldn't find it); else None."""
+    calendar = manifest.get("calendar") or {}
+    return calendar if calendar.get("ends") and today > date.fromisoformat(calendar["ends"]) else None
+
+
 async def last_build(ctx):
     try:
         return json.loads(await ctx.store.get("build") or "null")
@@ -118,8 +125,8 @@ async def status(ctx):
     warnings = list(m.get("warnings", []))
     if build and build.get("ok") is False and build.get("time", "") > m["built"]:
         warnings.insert(0, f"The latest build ({build['time']}, commit {str(build.get('commit'))[:7]}) failed, so students still get the version built {m['built']}: {build.get('error')}")
-    if today > config.CALENDAR_ENDS:
-        warnings.append(f"The {config.CALENDAR_YEAR} Academic Calendar ended on {config.CALENDAR_ENDS}: update its links in config.py (see MAINTAINING.md).")
+    if ended := calendar_ended(m, today):
+        warnings.append(f"The {ended['year']} Academic Calendar ended on {ended['ends']}, and its next edition wasn't found on {config.CALENDAR_HOME}; the daily build looks again (see MAINTAINING.md).")
     if due := laurier_due(m, today):
         warnings.append(f"{len(due)} Laurier pages are from before this term; the next daily build refreshes them.")
     if m["sections"].get("unlabelled"):
@@ -156,7 +163,8 @@ async def handle(ctx, method, path, body=""):
 
 async def daily(ctx, start_build):
     """Once a day: forget yesterday's per-IP counts, and start a build if one is needed (the last
-    one failed, Laurier pages are due for this term, or sections are waiting for labels)."""
+    one failed, Laurier pages are due for this term, the Academic Calendar has ended so the next
+    edition is looked for, or sections are waiting for labels)."""
     await ctx.db.execute("DELETE FROM usage WHERE day < ?", (ctx.now.date().isoformat(),))
     m = ctx.corpus.manifest
     build = await last_build(ctx)
@@ -165,6 +173,8 @@ async def daily(ctx, start_build):
         reasons.append("the last build failed")
     if laurier_due(m, ctx.now.date()):
         reasons.append("Laurier pages are due for this term")
+    if calendar_ended(m, ctx.now.date()):
+        reasons.append("the Academic Calendar has ended")
     if m["sections"].get("unlabelled"):
         reasons.append("sections are waiting for labels")
     if reasons:
