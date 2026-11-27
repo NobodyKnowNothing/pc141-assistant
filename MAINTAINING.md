@@ -11,7 +11,7 @@ Everything needed to keep the assistant running. If something here is wrong or m
 
 ### Add, replace or remove a course PDF
 
-On GitHub, switch the branch selector to `vercel-deploy`, open `files/`, then:
+On GitHub, open `files/` (the repo opens on `vercel-deploy`, the branch the site deploys from), then:
 
 - **To add a PDF:** *Add file > Upload files*, drop the PDF in, then *Commit changes*.
 - **To replace one:** upload the new version with exactly the same file name.
@@ -138,7 +138,7 @@ These live in dashboards, so they're listed here.
 
 **Vercel** (project `pc141-assistant`): the production branch is `vercel-deploy`, and `vercel.json` publishes `frontend/` as a static site.
 
-**GitHub:** the repository's default branch is `main`, so the upload page starts on `main`, and uploading there changes nothing. Make `vercel-deploy` the default branch (*Settings > General > Default branch*), or switch the branch selector before uploading.
+**GitHub:** the repository's default branch is `vercel-deploy` (*Settings > General > Default branch*), so the upload page starts on the branch the site deploys from. `main` holds the older design. Its weekly "Update policy index" workflow no longer runs, because GitHub runs scheduled workflows only on the default branch.
 
 ## Moving to a local server
 
