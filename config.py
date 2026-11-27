@@ -27,7 +27,7 @@ LOCAL_MODELS = {
     "generate": "gemma4:26b",  # Ollama
     "ollama_url": "http://127.0.0.1:11434",
     # Tokens of prompt + reply Ollama makes room for. Its default (4096) is too small: the longest
-    # answer prompts (instructions + 8 sources) are about 6,000 tokens, and Ollama refuses them.
+    # answer prompts (instructions + 8 sources) are about 5,000 tokens, and Ollama refuses them.
     "context": 16384,
 }
 
