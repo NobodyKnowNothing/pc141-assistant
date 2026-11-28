@@ -5,6 +5,27 @@ A question-answering assistant for students in **PC141 at Wilfrid Laurier Univer
 - **Site:** <https://pc141-assistant.vercel.app>. The [status page](https://pc141-assistant.vercel.app/status.html) shows what it answers from and whether the last update worked.
 - **Maintaining it:** [MAINTAINING.md](MAINTAINING.md) covers adding PDFs, how the Calendar moves to each new edition, reading reported answers, the settings and limits, and moving to a local server.
 
+## Updating the course PDFs
+
+The assistant answers from the PDFs in the [`files/`](files/) folder. Change them on the GitHub website; there's nothing else to do. You need a GitHub account that the repository's owner has added as a collaborator.
+
+**Add a PDF, or replace one with a new version**
+1. Sign in to GitHub, then open the [upload page for `files/`](https://github.com/NobodyKnowNothing/pc141-assistant/upload/vercel-deploy/files).
+2. Drag the PDF onto the page. To replace a document, use exactly the same file name as the old one.
+3. Click **Commit changes** at the bottom of the page.
+
+**Remove a PDF**
+1. Open the [`files/` folder](https://github.com/NobodyKnowNothing/pc141-assistant/tree/vercel-deploy/files) and click the PDF.
+2. Click **⋯** at the top right of the file, then **Delete file**.
+3. Click **Commit changes**, then **Commit changes** again in the box that opens.
+
+**Check it worked.** After about 5 minutes, open the [status page](https://pc141-assistant.vercel.app/status.html). It should show a new *Built* time and list the document. If something went wrong, it shows a warning that says why.
+
+**Before you upload:**
+- **The file name is what students see** in citations, without `.pdf`. For example, `PC141 Lab Syllabus (Winter 2027).pdf`.
+- **Use a PDF with real text, not a scan.** Export it from Word, Google Docs or MyLS. A scanned PDF is skipped.
+- **Upload several files at once** if you're changing more than one, so they go in one update.
+
 ## Layout
 
 | Path | What it is |
@@ -42,7 +63,7 @@ question ─► rag/retrieval.py ───────────────�
    - A claim is marked unverified if its quote isn't in the cited section, if it states a number, time or email the section doesn't contain, or if it cites both a PC141 and a Laurier source.
    - The status is `answered` if every claim passed, `partial` if any didn't, and `not_found` ("couldn't find an answer") if no claim is left.
 
-The page has a **This answer is wrong** button. Reported answers are the only questions kept: all in the database (`python admin.py reports`), and, once set up, each as a GitHub issue.
+The page has a **This answer is wrong** button. Reported answers are the only questions kept: each opens a GitHub issue labelled `report`, and all are in the database (`python admin.py reports`).
 
 ## API
 

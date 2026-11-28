@@ -11,16 +11,11 @@ Everything needed to keep the assistant running. If something here is wrong or m
 
 ### Add, replace or remove a course PDF
 
-On GitHub, open `files/` (the repo opens on `vercel-deploy`, the branch the site deploys from), then:
+Follow the steps in [README.md › Updating the course PDFs](README.md#updating-the-course-pdfs). You need to be a collaborator on the repository, because it's private. Uploads commit to `vercel-deploy`, the branch the site deploys from, and the change is live within about five minutes.
 
-- **To add a PDF:** *Add file > Upload files*, drop the PDF in, then *Commit changes*.
-- **To replace one:** upload the new version with exactly the same file name.
-- **To remove one:** open the PDF, then use *⋯ > Delete file* and *Commit changes*.
-
-The change is live within about five minutes. Check that the status page lists the document with a new build time.
-
-- **File names are citation names.** Students see the name without `.pdf`, so call a file what students should see: `PC141 Lab Syllabus (Winter 2027).pdf`. Don't use `< > : " / \ | ? *`, because Windows can't use those characters.
-- **Use real text, not scans.** A scanned PDF has no text to search. It's skipped and the status page says so. Export the document from Word, Google Docs or MyLS instead.
+- **File names are citation names.** Students see the name without `.pdf`. Don't use `< > : " / \ | ? *`, because Windows can't use those characters.
+- **Use real text, not scans.** A scanned PDF has no text to search. It's skipped and the status page says so.
+- **Only PDFs are used.** Other files in `files/` are ignored, with a warning on the status page.
 - **Several files at once:** upload them in one commit. Separate commits also work, but each one starts its own build.
 - **If it didn't work:** the status page shows a warning with the reason, and GitHub shows a red ✗ next to the commit (click it for the build log). Students keep getting the previous version until a build succeeds. Fix the cause (usually the file) and upload again. A build that failed because the daily model allowance ran out is retried automatically the next morning.
 
@@ -28,17 +23,18 @@ The change is live within about five minutes. Check that the status page lists t
 
 Each edition of the Calendar gives every page new links, so `config.py` doesn't hold Calendar links. It names each Calendar page by the titles of the links that lead to it from the edition's front page, for example `["University Undergraduate Regulations", "Examinations"]`. In a title, `{start}` and `{end}` are the edition's years, so `"Fall Term {start} - 12-week courses"` is "Fall Term 2026 - 12-week courses" in 2026/2027.
 
-Once a term, the build looks the links up (`indexer/calendar.py`):
+The build looks the links up once a term, and again when the edition has ended, when a page's titles in `config.py` change, or with `--refresh-laurier` (`indexer/calendar.py`):
 1. It reads the list of editions on <https://academic-calendar.wlu.ca> and uses the latest that has started. Editions run September 1 to August 31, so a new one published in the spring isn't used before September.
 2. It follows the titles from that edition's front page. A link must stay in the same edition: Laurier's site sends an id from another edition to a different Calendar instead of failing.
 
-The edition's years come from there too, as the pages' publisher ("Undergraduate Academic Calendar 2026/27") and in `/status`. Nothing needs editing each year, but the status page says when to look:
+The edition's years come from there too: citations show them in the publisher ("Undergraduate Academic Calendar 2026/27"). Nothing needs editing each year, but the status page warns when something needs a look:
 - **"The 2026/27 Academic Calendar ended on 2027-08-31, and its next edition wasn't found"**: the new edition isn't on the home page yet. The previous one is still used, and the daily build looks again each day. If the new edition is out but still not found, Laurier has changed the home page's link text ("2027/2028 Undergraduate Calendar"); fix `EDITION` in `indexer/calendar.py`.
 - **"Laurier page exams couldn't be refreshed (no links titled "Examinations" …)"**: Laurier renamed a link, and the previous copy is still used. Open the edition on the Calendar site, find the page, and copy the new link titles into its `calendar` list in `config.py`. Keep its `id`.
+- **"The Academic Calendar's pages couldn't be looked up (…)"**: the Calendar site couldn't be read at all (down, or its home page changed). The Calendar pages use the links found last time, and the next build tries again.
 
 ### Read the answers students marked wrong
 
-Each report opens a GitHub issue labelled `report` (once set up: see *Report issues* under *Settings outside the repo*). On GitHub, open **Issues** and filter by the `report` label. Watching the repository (*Watch > Custom > Issues*) sends an email for each one. An issue holds the question, the student's note, the answer they saw with its citations, and when the index it came from was built. Fix the cause, then close the issue. The usual fixes are:
+Each report opens a GitHub issue labelled `report` (see *Report issues* under *Settings outside the repo*). On GitHub, open **Issues** and filter by the `report` label. Watching the repository (*Watch > Custom > Issues*) sends an email for each one. An issue holds the question, the student's note, the answer they saw with its citations, and when the index it came from was built. Fix the cause, then close the issue. The usual fixes are:
 - **A document is wrong or missing:** correct or upload the PDF.
 - **A Laurier page is missing:** add it to `LAURIER_PAGES` in `config.py`. A Calendar page takes a `calendar` list of link titles instead of a `url` (see above).
 - **A retrieval or wording problem:** add the question to `eval/web_eval.json` and look at `rag/`.
@@ -146,13 +142,12 @@ These live in dashboards, so they're listed here.
 
 **GitHub:** the repository's default branch is `vercel-deploy` (*Settings > General > Default branch*), so the upload page starts on the branch the site deploys from. `main` holds the older design. Its weekly "Update policy index" workflow no longer runs, because GitHub runs scheduled workflows only on the default branch.
 
-**Report issues** (set up once). A report can hold a student's own words, so issues are opened only while the repository is private. While it's public, reports stay in the database and the Worker's log says why.
-1. Make the repository private: *Settings > General > Danger Zone > Change visibility*. Then check that the next push still builds on Cloudflare and Vercel.
-2. Create a fine-grained token: *your profile > Settings > Developer settings > Personal access tokens > Fine-grained tokens*. Give it access to only this repository, with *Issues: Read and write*; *Metadata: Read* is added automatically. Issues will be opened under that token owner's name. Note its expiry date: once it expires, reports stay in the database only.
-3. Save it as the Worker secret `REPORTS_GITHUB_TOKEN` (*Worker `wlu-rag-api` > Settings > Variables and Secrets > Add > Secret*). No build is needed.
-4. Add each person who handles reports as a collaborator (*Settings > Collaborators*), and have them watch the repository's issues.
+**The repository is private.** Anyone who uploads PDFs or handles reports must be added under *Settings > Collaborators*. Keep it private: a report can hold a student's own words, so the Worker opens report issues only while the repository is private. If it's made public, reports stay in the database only.
 
-To test it, send a report from the site and check that an issue appears. If none does, the Worker's logs (*Worker > Observability*) have a line `Report N: GitHub issue …` with the reason.
+**Report issues** are opened with a fine-grained token, stored as the Worker secret `REPORTS_GITHUB_TOKEN`. The issues appear under the name of the token's owner. If issues stop appearing, the Worker's logs (*Worker > Observability*, search for `GitHub issue`) have a line `Report N: GitHub issue …` with the reason. The usual reason is an expired token. To replace it:
+1. Create a fine-grained token: *your profile > Settings > Developer settings > Personal access tokens > Fine-grained tokens*. Give it access to only this repository, with *Issues: Read and write*; *Metadata: Read* is added automatically. Note its expiry date.
+2. In Cloudflare, edit the secret `REPORTS_GITHUB_TOKEN` (*Worker `wlu-rag-api` > Settings > Variables and Secrets*) and paste the new token. No build is needed.
+3. Send a report from the site and check that an issue appears.
 
 ## Moving to a local server
 
