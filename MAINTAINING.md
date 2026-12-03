@@ -82,7 +82,9 @@ config.py  ───┘   (python -m indexer)     └─► app.py (the same API
   - It deletes yesterday's per-visitor counts.
   - It starts a build through the deploy hook, but only if one is needed: the last build failed, a Laurier page is missing or predates the current term (terms start Jan 1, May 1 and Sep 1), the Academic Calendar has ended (to look for the next edition), or sections are still waiting for labels.
 
-### Limits (free plans)
+### Limits
+
+These are the free plans' limits. On **Workers Paid** ($5 USD a month), Cloudflare bills Workers AI use past 10,000 neurons a day at $0.011 per 1,000 neurons (under a tenth of a cent a question) instead of refusing it. Paid also allows a Worker 30 s of CPU instead of 10 ms, and raises the KV, D1 and build limits.
 
 - **Workers AI:** 10,000 neurons a day, shared by students and builds, resetting at 00:00 UTC (7 or 8 pm in Waterloo). That's roughly 250 questions a day.
   - When it runs out, the site says "try again after …".
@@ -148,6 +150,54 @@ These live in dashboards, so they're listed here.
 1. Create a fine-grained token: *your profile > Settings > Developer settings > Personal access tokens > Fine-grained tokens*. Give it access to only this repository, with *Issues: Read and write*; *Metadata: Read* is added automatically. Note its expiry date.
 2. In Cloudflare, edit the secret `REPORTS_GITHUB_TOKEN` (*Worker `wlu-rag-api` > Settings > Variables and Secrets*) and paste the new token. No build is needed.
 3. Send a report from the site and check that an issue appears.
+
+## Moving to someone else's accounts
+
+How the assistant moves to a new owner's GitHub, Cloudflare and Vercel accounts. [HANDOVER.md](HANDOVER.md) is the owner's side of the same steps. Do it in one sitting with the owner, because they approve the GitHub connections and enter their own card and tokens. Students keep using the old site until step 7, when it is down for a few minutes.
+
+0. **Keep the old reports.** Run `python admin.py reports --all` while `config.py` still points at your account. Reports that opened GitHub issues move with the repository anyway.
+1. **GitHub.** Go to *Settings > General > Danger Zone > Transfer ownership* and enter the owner's username. They must accept from GitHub's email within a day.
+   - You stay on as a collaborator.
+   - Old links redirect, unless someone creates a repository with the same name under your account.
+   - Your Workers Builds and Vercel may stop building. That's fine.
+2. **Cloudflare access.** The owner invites you as *Super Administrator* (*Manage account > Members*). They subscribe to Workers Paid (*Workers & Pages > Plans*) with their own card. Open *Workers & Pages* in their account once and choose its workers.dev subdomain. The API will then be at `https://wlu-rag-api.<subdomain>.workers.dev`.
+3. **Storage.** Work in a clone of the transferred repository. You need the owner's account id, from *Workers & Pages* or `npx wrangler whoami`. Then run:
+   ```
+   $env:CLOUDFLARE_ACCOUNT_ID = "<owner's account id>"    # PowerShell: wrangler then uses their account, not yours
+   npx wrangler kv namespace create pc141-state
+   npx wrangler d1 create pc141-app
+   ```
+   Put the new values in:
+   - `config.py`: `CLOUDFLARE_ACCOUNT_ID`, `KV_NAMESPACE_ID`, `D1_DATABASE_ID`, `WORKER_URL`, and `GITHUB_REPO` (`<owner>/pc141-assistant`).
+   - `cloudflare/wrangler.jsonc`: the KV `id` and the D1 `database_id`.
+   - `frontend/config.js`: the Worker URL.
+
+   `pytest tests` fails if these three files disagree. Then create the tables:
+   ```
+   npx wrangler d1 execute pc141-app --remote -c cloudflare/wrangler.jsonc --file storage/schema.sql
+   ```
+4. **Build token.** Create the "pc141 builds" token as an *account* token (*Manage account > Account API tokens*), with the permissions listed under *Settings outside the repo*. A token under your own profile would stop working once the owner removes you. Put it in `.env` as `PC141_API_TOKEN=…`.
+5. **First deploy, from your machine.** Run `python cloudflare/build.py`, then `python cloudflare/deploy.py`.
+   - The first build labels every PC141 section again (about 1,000 neurons) and fetches every Laurier page.
+   - Check that `<new Worker URL>/api/status` answers.
+6. **Workers Builds.** In *Worker `wlu-rag-api` > Settings > Build*, connect the repository with the settings listed under *Settings outside the repo*. GitHub asks the owner to install Cloudflare's app: approve it for `pc141-assistant` only. Then:
+   - Add the `PC141_API_TOKEN` build variable.
+   - Create the deploy hook, and save its URL as the `DEPLOY_HOOK_URL` secret.
+   - The owner adds `REPORTS_GITHUB_TOKEN` (see *Report issues*).
+   - Commit and push the changes from step 3. The build this starts should succeed.
+
+   The deploy token Cloudflare creates here may belong to whoever connects the repository. Step 9 shows whether it does.
+7. **Vercel.** Hobby accounts can't transfer projects to each other, so the owner imports the repository again:
+   - Delete your Vercel project (*Settings > Advanced > Delete Project*) to free its name.
+   - The owner opens *Add New > Project* and imports `pc141-assistant`. Vercel's GitHub app needs access to that repository only.
+   - They name the project `pc141-assistant` and deploy. `vercel.json` sets everything else.
+   - If the name is taken, they pick another. Then set `SITE_URL` in `config.py` to the new address and push, because the Worker refuses calls from any other site.
+8. **Links.** Replace the old owner, account id, Worker URL and site address in README.md and MAINTAINING.md (the links at the top and *Settings outside the repo*). If the site address changed, update `USER_AGENT` in `indexer/build.py` too. `git grep -n -e NobodyKnowNothing -e nobodyknownothing -e 33f8b40a` finds them.
+9. **Remove yourself, and prove nothing depends on you.**
+   - The owner removes you from the Cloudflare account and, if they choose, as a GitHub collaborator.
+   - They then upload a PDF as the README describes. A new *Built* time on the status page within about 5 minutes shows the builds work without you.
+   - If the build fails with an authentication error, a token from step 4 or 6 belonged to you, and the owner creates a replacement.
+10. **Clean up.** On your own account, delete the Worker `wlu-rag-api`, the KV namespace `pc141-state` and the D1 database `pc141-app`.
 
 ## Moving to a local server
 
